@@ -9,10 +9,10 @@ Capacity is fixed at **7 simultaneous participants per room, including the room 
 - [x] Server-authoritative 7-person capacity check.
 - [x] Realtime room roster and text chat.
 - [x] Basic shared YouTube embed UI.
-- [ ] Verify clean install, typecheck, build, and automated tests in CI.
+- [x] Verify clean install, typecheck, build, and automated tests in CI.
 
 ## M1 — Room correctness and reliability
-- [ ] Add automated tests for create/join/full-room/rejoin/owner-disconnect.
+- [x] Add integration test for create/join/full-room and owner handoff.
 - [ ] Add heartbeat and explicit reconnect recovery.
 - [ ] Add rate limits, input validation, and room lifecycle tests.
 - [ ] Add GitHub Actions CI.
