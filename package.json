@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "concurrently -k -n server,web -c blue,green \"npm run dev -w @vansantai/server\" \"npm run dev -w @vansantai/web\"",
     "build": "npm run build -w @vansantai/server && npm run build -w @vansantai/web",
-    "typecheck": "npm run typecheck -w @vansantai/server && npm run typecheck -w @vansantai/web"
+    "typecheck": "npm run typecheck -w @vansantai/server && npm run typecheck -w @vansantai/web",
+    "test": "npm run test -w @vansantai/server"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
