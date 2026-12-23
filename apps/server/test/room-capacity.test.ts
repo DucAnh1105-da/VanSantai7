@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { fileURLToPath } from "node:url";
+import { io, type Socket } from "socket.io-client";
+import { after, before, test } from "node:test";
+
+type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; participants: Array<{ id: string; name: string; isOwner: boolean }> } };
+const sockets: Socket[] = [];
+let serverProcess: ChildProcess;
+let baseUrl = "";
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Could not allocate a test port");
+  const port = address.port;
+  await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+
+async function waitForHealth(url: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch { /* server is still starting */ }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error("Server did not become healthy within 10 seconds");
+}
+
+async function connectClient(): Promise<Socket> {
+  const socket = io(baseUrl, { transports: ["websocket"], reconnection: false, timeout: 3_000 });
+  sockets.push(socket);
+  await new Promise<void>((resolve, reject) => {
+    socket.once("connect", resolve);
+    socket.once("connect_error", reject);
+  });
+  return socket;
+}
+
+async function ack(socket: Socket, event: string, payload: object): Promise<Ack> {
+  return socket.timeout(3_000).emitWithAck(event, payload) as Promise<Ack>;
+}
+
+before(async () => {
+  const port = await freePort();
+  baseUrl = `http://127.0.0.1:${port}`;
+  const entry = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+  const cwd = fileURLToPath(new URL("..", import.meta.url));
+  serverProcess = spawn(process.execPath, ["--import", "tsx", entry], {
+    cwd,
+    env: { ...process.env, PORT: String(port), WEB_ORIGIN: "http://localhost:5173" },
+    stdio: "ignore"
+  });
+  await waitForHealth(`${baseUrl}/health`);
+});
+
+after(async () => {
+  for (const socket of sockets) socket.disconnect();
+  if (serverProcess?.pid) {
+    serverProcess.kill("SIGTERM");
+    await Promise.race([once(serverProcess, "exit"), new Promise(resolve => setTimeout(resolve, 2_000))]);
+  }
+});
+
+test("room capacity is seven participants total, including the owner", async () => {
+  const owner = await connectClient();
+  const created = await ack(owner, "room:create", { name: "Host" });
+  assert.equal(created.ok, true);
+  assert.equal(created.room?.count, 1);
+  assert.equal(created.room?.capacity, 7);
+  const code = created.room!.code;
+
+  const guests: Socket[] = [];
+  for (let index = 1; index <= 6; index++) {
+    const guest = await connectClient();
+    guests.push(guest);
+    const joined = await ack(guest, "room:join", { code, name: `Guest ${index}` });
+    assert.equal(joined.ok, true, `guest ${index} should be admitted`);
+    assert.equal(joined.room?.count, index + 1);
+  }
+
+  const eighth = await connectClient();
+  const rejected = await ack(eighth, "room:join", { code, name: "Too many" });
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.error ?? "", /full/i);
+  assert.equal(rejected.room, undefined);
+
+  const stateAfterReject = await ack(guests[0]!, "room:join", { code, name: "Guest 1" });
+  assert.equal(stateAfterReject.ok, true);
+  assert.equal(stateAfterReject.room?.count, 7);
+
+  const ownerTransfer = new Promise<Ack["room"]>(resolve => {
+    guests[0]!.once("room:state", resolve);
+  });
+  owner.disconnect();
+  const afterOwnerLeaves = await ownerTransfer;
+  assert.equal(afterOwnerLeaves?.count, 6);
+  assert.equal(afterOwnerLeaves?.participants[0]?.isOwner, true);
+});
