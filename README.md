@@ -4,7 +4,7 @@ A self-hostable social van room for up to **7 participants total**, including th
 
 ## Project status
 
-Initial repository scaffold. The first milestone focuses on a runnable web client and real-time room server. Voice/video, screen sharing, uploads, persistent storage, moderation, and production deployment are planned milestones and are not yet implemented.
+The initial web client and real-time room server are implemented. GitHub Actions currently verifies clean dependency installation, TypeScript checks, an integration test for the 7-seat limit/host handoff, and production builds. Voice/video, screen sharing, uploads, persistent storage, moderation, and production deployment are planned milestones and are not yet implemented.
 
 ## Requirements
 
@@ -29,6 +29,18 @@ The server is authoritative. A room can contain at most 7 connected participants
 - `apps/server`: Express + Socket.IO room service.
 - `apps/web`: React + TypeScript client.
 - `docs/ROADMAP.md`: implementation milestones.
+- `docs/ARCHITECTURE.md`: room admission and runtime boundaries.
+
+## Verification
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build
+```
+
+The current CI workflow runs all four checks on pushes and pull requests to `main`.
 
 ## License
 
