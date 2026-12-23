@@ -1,0 +1,16 @@
+{
+  "name": "van-santai-7",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c blue,green \"npm run dev -w @vansantai/server\" \"npm run dev -w @vansantai/web\"",
+    "build": "npm run build -w @vansantai/server && npm run build -w @vansantai/web",
+    "typecheck": "npm run typecheck -w @vansantai/server && npm run typecheck -w @vansantai/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
