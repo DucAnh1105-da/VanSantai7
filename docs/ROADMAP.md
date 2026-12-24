@@ -16,6 +16,7 @@ Capacity is fixed at **7 participants per room, including the room owner**. The 
 - [x] Stable browser session identity and 15-second reconnect seat reservation.
 - [x] Restore participant seat, host role and music permission after refresh/reconnect.
 - [x] Keep seat indices stable and release offline reservations after the reconnect grace period.
+- [x] Let passengers switch to an available seat with server-side occupancy validation.
 - [x] Per-socket rate limits and basic input validation.
 - [x] Browser E2E for shared journey start, chat, host-granted music permission, YouTube sharing and host recovery.
 - [ ] Broader abuse, network-loss and mobile-browser tests.
