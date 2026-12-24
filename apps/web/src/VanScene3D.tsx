@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import "./VanScene3D.css";
 
-type Person = { id: string; name: string; color: string; isOwner: boolean; connected?: boolean };
+type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
+type Person = { id: string; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
 type Props = {
   participants: Person[];
   capacity: number;
@@ -22,7 +23,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
-  const participantKey = JSON.stringify(participants.map(({ id, name, color, isOwner }) => [id, name, color, isOwner]));
+  const participantKey = JSON.stringify(participants.map(({ id, name, color, avatar, isOwner, connected }) => [id, name, color, avatar, isOwner, connected]));
   const resetRef = useRef<(() => void) | null>(null);
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
   journeyStartedAtRef.current = journeyStartedAt;
@@ -37,6 +38,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 100);
     const myIndex = participants.findIndex((person) => person.id === currentParticipantId);
     const mySeat = SEATS[Math.max(0, myIndex)] ?? SEATS[0]!;
+    const myAppearance = participants.find((person) => person.id === currentParticipantId)?.avatar ?? { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: "#536b57", hairStyle: "short" as const };
     const homeYaw = mySeat.yaw;
     const homePitch = -0.035;
     const view = { yaw: homeYaw, pitch: homePitch, dragging: false, pointerX: 0, pointerY: 0 };
@@ -245,9 +247,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const avatar = new THREE.Group();
       avatar.position.set(seat.x, 0, seat.z);
       avatar.rotation.y = seat.yaw;
-      const skin = material("#d8b99a");
-      const outfit = material(person.color);
-      const hair = material("#40342e");
+      const appearance = person.avatar ?? { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: person.color, hairStyle: "short" as const };
+      const skin = material(appearance.skinTone);
+      const outfit = material(appearance.outfitColor);
+      const hair = material(appearance.hairColor);
       if (person.connected === false) {
         for (const layer of [skin, outfit, hair]) {
           layer.transparent = true;
@@ -263,6 +266,17 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.225, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
       hairCap.position.set(0, 1.88, 0);
       avatar.add(hairCap);
+      if (appearance.hairStyle === "long") {
+        const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.42, 4, 8), hair);
+        backHair.position.set(0, 1.55, 0.13);
+        avatar.add(backHair);
+      } else if (appearance.hairStyle === "curly") {
+        for (const [x, y, z] of [[-0.16, 2.0, 0], [-0.08, 2.07, 0.04], [0, 2.09, 0.02], [0.09, 2.06, 0.03], [0.17, 1.99, 0]] as [number, number, number][]) {
+          const curl = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), hair);
+          curl.position.set(x, y, z);
+          avatar.add(curl);
+        }
+      }
       const eyeMat = material("#332c28", 0.5);
       for (const offset of [-0.07, 0.07]) {
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), eyeMat);
@@ -275,7 +289,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         leg.position.set(offset, 0.75, -0.34);
         avatar.add(leg);
       }
-      const tag = createNameTag(person.connected === false ? `${person.name} · reconnecting` : person.name, person.color);
+      const tag = createNameTag(person.connected === false ? `${person.name} · reconnecting` : person.name, appearance.outfitColor);
       if (tag) {
         tag.position.set(0, 2.28, 0);
         avatar.add(tag);
@@ -289,7 +303,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     selfBody.position.set(mySeat.x, 0, mySeat.z);
     selfBody.rotation.y = mySeat.yaw;
     scene.add(selfBody);
-    const selfCloth = material("#536b57");
+    const selfCloth = material(myAppearance.outfitColor);
     const selfShoes = material("#352f29");
     for (const offset of [-0.17, 0.17]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.17, 0.78), selfCloth);
@@ -298,7 +312,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.24), selfShoes);
       shoe.position.set(offset, 0.34, -0.78);
       selfBody.add(shoe);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), material("#d8b99a"));
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), material(myAppearance.skinTone));
       hand.position.set(offset * 1.9, 0.7, 0.12);
       selfBody.add(hand);
     }
