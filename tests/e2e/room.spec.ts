@@ -38,6 +38,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     console.log("E2E: host created room");
     await expect(host.locator(".room-heading")).toBeVisible();
     await expect(host.locator(".van3d-shell")).toBeVisible();
+    await expect(host.locator(".van3d-live")).toContainText("WAITING TO DEPART");
     await expect(host.locator(".van3d-look-hint")).toHaveText("DRAG TO LOOK AROUND");
     await expect(host.locator(".van3d-fallback")).toBeVisible();
     const heading = await host.locator(".room-heading .eyebrow").innerText();
@@ -56,8 +57,8 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     console.log("E2E: guest selected an available seat");
 
     await host.getByRole("button", { name: /Start journey/ }).click();
-    await expect(host.locator(".van3d-live")).toContainText("ON THE ROAD");
-    await expect(guest.locator(".van3d-live")).toContainText("ON THE ROAD");
+    await expect(host.locator(".van3d-live")).toContainText("MOONLIT FOREST ROAD");
+    await expect(guest.locator(".van3d-live")).toContainText("MOONLIT FOREST ROAD");
     console.log("E2E: shared journey started");
 
     await host.getByPlaceholder("Send a little something…").fill("Hello from the host");
@@ -82,7 +83,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await host.reload({ waitUntil: "domcontentloaded" });
     await expect(host.locator(".room-heading")).toBeVisible();
     await expect(host.locator(".member-count")).toHaveText("2/7");
-    await expect(host.locator(".van3d-live")).toContainText("ON THE ROAD");
+    await expect(host.locator(".van3d-live")).toContainText("MOONLIT FOREST ROAD");
     await expect(host.locator(".music-permissions")).toBeVisible();
     console.log("E2E: host recovered after refresh");
     await expect(host.locator("iframe[title=\"Shared YouTube video\"]")).toHaveAttribute("src", /dQw4w9WgXcQ/);
