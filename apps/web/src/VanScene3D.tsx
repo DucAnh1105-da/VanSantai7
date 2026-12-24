@@ -94,8 +94,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const sage = material("#465c4b");
     const sageLight = material("#687b62");
     const glass = new THREE.MeshPhysicalMaterial({
-      color: "#78918b", roughness: 0.18, metalness: 0.08, transparent: true, opacity: 0.24,
-      side: THREE.DoubleSide,
+      color: "#78918b", roughness: 0.24, metalness: 0.04, transparent: true, opacity: 0.16,
+      side: THREE.FrontSide, depthWrite: true,
     });
     const dark = material("#202d29");
     const addBox = (
@@ -295,6 +295,25 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         prop.add(stone);
         exterior.add(prop);
         roadsideProps.push(prop);
+      }
+    }
+
+    // Repeating roadside reflectors make forward motion readable from the side-facing benches.
+    const passingMarkers: THREE.Group[] = [];
+    for (let i = 0; i < 22; i++) {
+      for (const side of [-1, 1]) {
+        const marker = new THREE.Group();
+        const z = -48 + i * 2.5;
+        marker.position.set(side * 4.15, 0, z);
+        marker.userData.baseZ = z;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.72, 0.075), woodLight);
+        post.position.y = 0.36;
+        marker.add(post);
+        const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.035), reflectorMat);
+        reflector.position.set(0, 0.57, -side * 0.045);
+        marker.add(reflector);
+        exterior.add(marker);
+        passingMarkers.push(marker);
       }
     }
 
@@ -670,17 +689,23 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         restStop.visible = !driving;
         mountainPass.visible = routeTime >= 80 && routeTime < 150;
         riverside.visible = routeTime >= 175;
+        // The scenery moves in the opposite direction to the van. Different speeds create
+        // strong near-field parallax, so motion remains visible from every seat orientation.
         for (const tree of treeGroups) {
           const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
-          tree.position.z = ((baseZ + totalDrivingTime * 2.2 + 31) % 39 + 39) % 39 - 31;
+          tree.position.z = ((baseZ + totalDrivingTime * 5.2 + 31) % 39 + 39) % 39 - 31;
+        }
+        for (const marker of passingMarkers) {
+          const baseZ = Number(marker.userData.baseZ ?? marker.position.z);
+          marker.position.z = ((baseZ + totalDrivingTime * 9.5 + 50) % 55 + 55) % 55 - 50;
         }
         for (const mark of roadMarks) {
           const baseZ = Number(mark.userData.baseZ ?? mark.position.z);
-          mark.position.z = ((baseZ + totalDrivingTime * 8 + 63) % 60 + 60) % 60 - 63;
+          mark.position.z = ((baseZ + totalDrivingTime * 14 + 63) % 60 + 60) % 60 - 63;
         }
         for (const prop of roadsideProps) {
           const baseZ = Number(prop.userData.baseZ ?? prop.position.z);
-          prop.position.z = ((baseZ + totalDrivingTime * 4.6 + 55) % 60 + 60) % 60 - 55;
+          prop.position.z = ((baseZ + totalDrivingTime * 8.2 + 55) % 60 + 60) % 60 - 55;
         }
         // Distant cloud drift is intentionally slower than roadside parallax.
         cloudGroups.forEach((cloud) => {
@@ -724,9 +749,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         const dusk = routeTime >= 175 ? 0.16 : routeTime >= 80 ? 0.06 : 0;
         scene.background = new THREE.Color("#182722").lerp(new THREE.Color("#263b43"), dusk);
         scene.fog = new THREE.Fog("#182722", rainStrength > 0.1 ? 17 : 24, rainStrength > 0.1 ? 48 : 58);
-        camera.position.x = mySeat.x + (driving ? Math.sin(elapsed * 1.25) * 0.012 : 0);
-        camera.position.y = 1.48 + (driving ? Math.sin(elapsed * 2.1) * 0.007 : 0);
-        camera.position.z = mySeat.z + (driving ? Math.cos(elapsed * 1.05) * 0.008 : 0);
+        // Small suspension movement is tied to the shared journey clock (not local frame rate).
+        camera.position.x = mySeat.x + (driving ? Math.sin(elapsed * 1.25) * 0.026 : 0);
+        camera.position.y = 1.48 + (driving ? Math.sin(elapsed * 2.1) * 0.014 : 0);
+        camera.position.z = mySeat.z + (driving ? Math.cos(elapsed * 1.05) * 0.022 : 0);
       } else {
         restStop.visible = false;
         mountainPass.visible = false;
