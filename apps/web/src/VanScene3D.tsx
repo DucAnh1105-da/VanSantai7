@@ -9,6 +9,9 @@ type Props = { participants: Person[]; capacity: number; count: number };
 export default function VanScene3D({ participants, capacity, count }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  // Socket room updates also replace the participants array when only chat changes.
+  // Rebuild the expensive WebGL scene only when seat occupants actually change.
+  const participantKey = JSON.stringify(participants.map(({ id, name, color, isOwner }) => [id, name, color, isOwner]));
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
 
@@ -186,8 +189,8 @@ export default function VanScene3D({ participants, capacity, count }: Props) {
     return () => {
       observer.disconnect(); renderer.setAnimationLoop(null); controls.dispose();
       scene.traverse(object => {
-        if (object instanceof THREE.Mesh) {
-          object.geometry.dispose();
+        if (object instanceof THREE.Mesh) object.geometry.dispose();
+        if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) {
           const materials = Array.isArray(object.material) ? object.material : [object.material];
           materials.forEach(material => {
             if ("map" in material && material.map instanceof THREE.Texture) material.map.dispose();
@@ -199,7 +202,7 @@ export default function VanScene3D({ participants, capacity, count }: Props) {
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
       controlsRef.current = null; cameraRef.current = null;
     };
-  }, [participants, capacity]);
+  }, [participantKey, capacity]);
 
   function zoom(factor: number) {
     const camera = cameraRef.current;
