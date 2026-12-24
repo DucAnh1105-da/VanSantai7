@@ -4,7 +4,7 @@ import { io, Socket } from "socket.io-client";
 
 type Person = { id: string; name: string; color: string; isOwner: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
-type RoomState = { code: string; capacity: number; count: number; participants: Person[]; messages: Message[] };
+type RoomState = { code: string; capacity: number; count: number; participants: Person[]; messages: Message[]; videoId?: string };
 type Ack = { ok: boolean; error?: string; room?: RoomState };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:3001` : window.location.origin);
 
@@ -34,6 +34,7 @@ export default function App() {
             localStorage.setItem("van-room-code", result.room.code);
             setRoom(result.room);
             setMessages(result.room.messages);
+            setVideoId(result.room.videoId ?? "");
             setError("");
           } else {
             roomRef.current = null;
@@ -51,6 +52,7 @@ export default function App() {
       roomRef.current = state;
       setRoom(state);
       setMessages(state.messages);
+      setVideoId(state.videoId ?? "");
     });
     socket.on("chat:message", (message: Message) => setMessages((current) => [...current.slice(-59), message]));
     socket.on("video:state", ({ videoId }: { videoId: string }) => setVideoId(videoId));
@@ -66,7 +68,7 @@ export default function App() {
   function createRoom() {
     if (!validName()) return;
     socket.emit("room:create", { name: name.trim() }, (result: Ack) => {
-      if (result.ok && result.room) { roomRef.current = result.room; savedRoomCode.current = result.room.code; localStorage.setItem("van-room-code", result.room.code); setRoom(result.room); setMessages(result.room.messages); setError(""); }
+      if (result.ok && result.room) { roomRef.current = result.room; savedRoomCode.current = result.room.code; localStorage.setItem("van-room-code", result.room.code); setRoom(result.room); setMessages(result.room.messages); setVideoId(result.room.videoId ?? ""); setError(""); }
       else setError(result.error ?? "Could not create a room.");
     });
   }
