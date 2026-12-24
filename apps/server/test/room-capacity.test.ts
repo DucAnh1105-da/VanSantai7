@@ -182,6 +182,22 @@ test("avatar appearance is validated and shared with room participants", async (
   });
 });
 
+test("passengers can change to an available seat but cannot take an occupied seat", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Host" });
+  const code = created.room!.code;
+  const joined = await ack(guest, "room:join", { code, name: "Guest" });
+  assert.equal(joined.ok, true);
+  assert.equal(joined.room?.participants.find((person) => person.name === "Guest")?.seatIndex, 1);
+
+  const occupied = await ack(guest, "seat:change", { seatIndex: 0 });
+  assert.equal(occupied.ok, false);
+  const moved = await ack(guest, "seat:change", { seatIndex: 4 });
+  assert.equal(moved.ok, true);
+  assert.equal(moved.room?.participants.find((person) => person.name === "Guest")?.seatIndex, 4);
+});
+
 test("a passenger wave gesture is broadcast with the sender identity", async () => {
   const host = await connectClient();
   const guest = await connectClient();
