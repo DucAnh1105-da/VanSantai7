@@ -6,6 +6,18 @@ test("create a seven-seat room, chat in real time and reject the eighth particip
   const openPage = async () => {
     const page = await browser.newPage();
     pages.push(page);
+    // The seven-client room test exercises Socket.IO and UI flows, not GPU rendering.
+    // Avoid allocating one WebGL context per page on the constrained CI runner.
+    await page.addInitScript(() => {
+      const originalGetContext = HTMLCanvasElement.prototype.getContext;
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+        configurable: true,
+        value: function (contextId: string, ...args: unknown[]) {
+          if (contextId.startsWith("webgl")) return null;
+          return Reflect.apply(originalGetContext, this, [contextId, ...args]);
+        },
+      });
+    });
     await page.goto("/");
     await expect(page.locator(".status")).toContainText("Connected");
     return page;
@@ -16,6 +28,9 @@ test("create a seven-seat room, chat in real time and reject the eighth particip
     await host.getByLabel("Your name").fill("Host");
     await host.getByRole("button", { name: /Create a private van/ }).click();
     await expect(host.locator(".room-heading")).toBeVisible();
+    await expect(host.locator(".van3d-shell")).toBeVisible();
+    await expect(host.locator(".van3d-look-hint")).toHaveText("DRAG TO LOOK AROUND");
+    await expect(host.locator(".van3d-fallback")).toBeVisible();
     const heading = await host.locator(".room-heading .eyebrow").innerText();
     const code = heading.split("·").at(-1)?.trim();
     expect(code).toMatch(/^[A-Z0-9]{6}$/);
