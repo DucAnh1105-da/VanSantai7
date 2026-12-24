@@ -39,7 +39,7 @@ const io = new Server(httpServer, {
 });
 
 type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
-type Participant = { id: string; sessionId: string; name: string; color: string; avatar: AvatarAppearance; isOwner: boolean; connected: boolean; joinedAt: number };
+type Participant = { id: string; sessionId: string; seatIndex: number; name: string; color: string; avatar: AvatarAppearance; isOwner: boolean; connected: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; journeyStartedAt?: number; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
@@ -87,7 +87,7 @@ function cleanAvatar(value: unknown): AvatarAppearance {
 function roomSnapshot(room: Room) {
   return {
     code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
-    participants: [...room.participants.values()].map(({ id, name, color, avatar, isOwner, connected }) => ({ id, name, color, avatar, isOwner, connected })),
+    participants: [...room.participants.values()].sort((a, b) => a.seatIndex - b.seatIndex).map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => ({ id, seatIndex, name, color, avatar, isOwner, connected })),
     musicControllerIds: [...room.musicControllerIds],
     messages: room.messages.slice(-60), videoId: room.videoId, journeyStartedAt: room.journeyStartedAt,
   };
@@ -187,7 +187,7 @@ io.on("connection", (socket) => {
     const code = createUniqueCode();
     const now = Date.now();
     const participant: Participant = {
-      id: socket.id, sessionId: cleanSessionId(payload.sessionId), name: cleanName(payload.name), color: palette[0], avatar: cleanAvatar(payload.avatar), isOwner: true, connected: true, joinedAt: now,
+      id: socket.id, sessionId: cleanSessionId(payload.sessionId), seatIndex: 0, name: cleanName(payload.name), color: palette[0], avatar: cleanAvatar(payload.avatar), isOwner: true, connected: true, joinedAt: now,
     };
     const room: Room = {
       code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(),
@@ -235,8 +235,10 @@ io.on("connection", (socket) => {
       return fail(callback, "This van is full (7/7).");
     }
     if (!target.ownerId) target.ownerId = socket.id;
+    const occupiedSeats = new Set([...target.participants.values()].map((person) => person.seatIndex));
+    const availableSeat = Array.from({ length: MAX_PARTICIPANTS }, (_value, index) => index).find((index) => !occupiedSeats.has(index)) ?? 0;
     const participant: Participant = {
-      id: socket.id, sessionId, name: cleanName(payload.name),
+      id: socket.id, sessionId, seatIndex: previousParticipant?.seatIndex ?? availableSeat, name: cleanName(payload.name),
       color: previousParticipant?.color ?? palette[target.participants.size % palette.length],
       avatar: previousParticipant?.avatar ?? cleanAvatar(payload.avatar),
       isOwner: target.ownerId === socket.id, connected: true, joinedAt: previousParticipant?.joinedAt ?? Date.now(),
