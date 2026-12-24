@@ -8,6 +8,7 @@ type Props = {
   capacity: number;
   count: number;
   currentParticipantId: string;
+  journeyStartedAt: number | null;
 };
 type Seat = { x: number; z: number; yaw: number; side: "left" | "right" | "front" };
 const BENCH_Z = [-1.65, 0, 1.65];
@@ -17,12 +18,14 @@ const SEATS: Seat[] = [
   { x: 1.12, z: -3.28, yaw: 0, side: "front" },
 ];
 
-export default function VanScene3D({ participants, capacity, count, currentParticipantId }: Props) {
+export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
   const participantKey = JSON.stringify(participants.map(({ id, name, color, isOwner }) => [id, name, color, isOwner]));
   const resetRef = useRef<(() => void) | null>(null);
+  const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
+  journeyStartedAtRef.current = journeyStartedAt;
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -175,6 +178,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     for (let i = 0; i < 12; i++) {
       const mark = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 1.5), markMat);
       mark.position.set(0, 0.015, -5 - i * 5);
+      mark.userData.baseZ = mark.position.z;
       exterior.add(mark);
       roadMarks.push(mark);
     }
@@ -186,6 +190,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       for (const side of [-1, 1]) {
         const tree = new THREE.Group();
         tree.position.set(side * (5.1 + (i % 3) * 0.9), 0, z);
+        tree.userData.baseZ = z;
         const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 1.0, 6), trunkMat);
         trunk.position.y = 0.5;
         tree.add(trunk);
@@ -349,17 +354,19 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     resize();
     camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
 
-    let previousTime = 0;
     renderer.setAnimationLoop((time) => {
-      const delta = previousTime ? Math.min((time - previousTime) / 1000, 0.05) : 0;
-      previousTime = time;
-      for (const tree of treeGroups) {
-        tree.position.z += delta * 2.2;
-        if (tree.position.z > 8) tree.position.z = -31 - Math.random() * 8;
-      }
-      for (const mark of roadMarks) {
-        mark.position.z += delta * 8;
-        if (mark.position.z > -3) mark.position.z -= 60;
+      const startedAt = journeyStartedAtRef.current;
+      if (startedAt) {
+        // All clients derive scenery position from the same server timestamp.
+        const elapsed = Math.max(0, (Date.now() - startedAt) / 1000);
+        for (const tree of treeGroups) {
+          const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
+          tree.position.z = ((baseZ + elapsed * 2.2 + 31) % 39 + 39) % 39 - 31;
+        }
+        for (const mark of roadMarks) {
+          const baseZ = Number(mark.userData.baseZ ?? mark.position.z);
+          mark.position.z = ((baseZ + elapsed * 8 + 63) % 60 + 60) % 60 - 63;
+        }
       }
       avatarGroups.forEach((avatar, index) => {
         avatar.position.y = Math.sin(time * 0.0012 + index) * 0.012;
@@ -408,7 +415,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         )}
         <div className="van3d-vignette" aria-hidden="true" />
         <div className="van3d-hud">
-          <span className="van3d-live"><i /> ON THE ROAD</span>
+          <span className="van3d-live"><i /> {journeyStartedAt ? "ON THE ROAD" : "WAITING TO DEPART"}</span>
           <span>{count}/{capacity} TRAVELERS</span>
         </div>
         <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK AROUND"}</div>
