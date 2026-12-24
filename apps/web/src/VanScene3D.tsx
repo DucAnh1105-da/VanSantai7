@@ -115,6 +115,32 @@ export default function VanScene3D({ participants, capacity, count }: Props) {
     rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.125, -0.15); scene.add(rug);
     for (let i = 0; i < 9; i++) addBox(3.8, 0.012, 0.018, mat("#829071"), 0, 0.14, -2.25 + i * 0.52, false);
 
+    const addNameTag = (name: string, x: number, y: number, z: number) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512; canvas.height = 128;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.fillStyle = "rgba(24, 37, 31, 0.88)";
+      context.beginPath();
+      context.roundRect(8, 8, 496, 112, 28);
+      context.fill();
+      context.strokeStyle = "rgba(232, 213, 183, 0.72)";
+      context.lineWidth = 4;
+      context.stroke();
+      context.font = "600 42px Arial, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillStyle = "#f1e4cd";
+      const label = name.length > 18 ? name.slice(0, 17) + "…" : name;
+      context.fillText(label, 256, 65, 450);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+      sprite.position.set(x, y, z);
+      sprite.scale.set(1.12, 0.28, 1);
+      scene.add(sprite);
+    };
+
     // Seven real seat assemblies, with live participant colours and initials.
     const seatPositions = [
       [-1.95, -1.95], [-0.65, -1.95], [0.65, -1.95], [1.95, -1.95],
@@ -135,6 +161,7 @@ export default function VanScene3D({ participants, capacity, count }: Props) {
         const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.38, 4, 8), mat(person.color));
         body.position.set(x, 1.25, z + 0.02); body.castShadow = true; scene.add(body);
         addSphere(0.19, mat("#d5b99a"), x, 1.72, z - 0.02);
+        addNameTag(person.name, x, 2.12, z - 0.02);
       } else {
         const cushion = addSphere(0.13, mat("#d4c4a5"), x, 1.48, z - 0.02);
         cushion.scale.set(1, 0.35, 0.35);
