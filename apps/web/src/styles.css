@@ -214,3 +214,30 @@
 @media (max-width: 700px) {
   .wave-hello { font-size: 9px; padding: 9px 10px; }
 }
+
+.seat-picker {
+  display: grid;
+  gap: 4px;
+  color: #d7c39e;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+}
+.seat-picker select {
+  min-width: 112px;
+  padding: 9px 8px;
+  border: 1px solid #d8c39a55;
+  border-radius: 7px;
+  background: #24352d;
+  color: #f0e5d1;
+  font: inherit;
+  font-size: 9px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.seat-picker select:focus { outline: 2px solid #d8a274; outline-offset: 2px; }
+@media (max-width: 700px) {
+  .seat-picker { font-size: 7px; }
+  .seat-picker select { min-width: 108px; padding: 8px 7px; font-size: 8px; }
+}
