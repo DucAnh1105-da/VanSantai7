@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { io, type Socket } from "socket.io-client";
 import { after, before, test } from "node:test";
 
-type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; participants: Array<{ id: string; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string } }> } };
+type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; participants: Array<{ id: string; seatIndex?: number; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string } }> } };
 const sockets: Socket[] = [];
 let serverProcess: ChildProcess;
 let baseUrl = "";
@@ -135,6 +135,7 @@ test("a refreshed host reclaims the same seat without losing ownership", async (
   const created = await ack(oldHost, "room:create", { name: "Host", sessionId });
   assert.equal(created.ok, true);
   const code = created.room!.code;
+  const originalHostSeat = created.room?.participants.find((person) => person.name === "Host")?.seatIndex;
   const joined = await ack(guest, "room:join", { code, name: "Guest", sessionId: "stable-guest-session-456" });
   assert.equal(joined.ok, true);
 
@@ -151,6 +152,8 @@ test("a refreshed host reclaims the same seat without losing ownership", async (
   const owner = recovered.room?.participants.find((person) => person.isOwner);
   assert.equal(owner?.id, refreshedHost.id);
   assert.equal(owner?.name, "Host");
+  assert.equal(owner?.seatIndex, originalHostSeat);
+  assert.equal(recovered.room?.participants.find((person) => person.name === "Guest")?.seatIndex, 1);
   assert.equal(oldHost.connected, false);
 });
 
