@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { io, type Socket } from "socket.io-client";
 import { after, before, test } from "node:test";
 
-type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; participants: Array<{ id: string; name: string; isOwner: boolean; connected?: boolean }> } };
+type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; participants: Array<{ id: string; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string } }> } };
 const sockets: Socket[] = [];
 let serverProcess: ChildProcess;
 let baseUrl = "";
@@ -152,6 +152,31 @@ test("a refreshed host reclaims the same seat without losing ownership", async (
   assert.equal(owner?.id, refreshedHost.id);
   assert.equal(owner?.name, "Host");
   assert.equal(oldHost.connected, false);
+});
+
+test("avatar appearance is validated and shared with room participants", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", {
+    name: "Styled host",
+    sessionId: "styled-host-session-123",
+    avatar: { skinTone: "#754c38", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "curly" },
+  });
+  assert.equal(created.ok, true);
+  assert.deepEqual(created.room?.participants[0]?.avatar, {
+    skinTone: "#754c38", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "curly",
+  });
+
+  const joined = await ack(guest, "room:join", {
+    code: created.room!.code,
+    name: "Unusual guest",
+    sessionId: "styled-guest-session-456",
+    avatar: { skinTone: "not-a-color", hairColor: "#30251f", outfitColor: "#536b57", hairStyle: "injected" },
+  });
+  assert.equal(joined.ok, true);
+  assert.deepEqual(joined.room?.participants.find((person) => person.name === "Unusual guest")?.avatar, {
+    skinTone: "#d8b99a", hairColor: "#30251f", outfitColor: "#536b57", hairStyle: "short",
+  });
 });
 
 test("chat rate limit rejects bursts without dropping room membership", async () => {
