@@ -323,7 +323,7 @@
 .app-shell-room .chat-drawer {
   position: fixed;
   z-index: 30;
-  top: 20px;
+  top: 104px;
   right: 22px;
   width: min(340px, calc(100vw - 36px));
   min-height: 0;
