@@ -117,3 +117,33 @@ test("chat rate limit rejects bursts without dropping room membership", async ()
   assert.equal(limited.ok, false);
   assert.match(limited.error ?? "", /quickly/i);
 });
+
+
+test("only the host and host-designated participants can share music", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Host" });
+  assert.equal(created.ok, true);
+  const code = created.room!.code;
+  const joined = await ack(guest, "room:join", { code, name: "Guest" });
+  assert.equal(joined.ok, true);
+  const video = { videoId: "dQw4w9WgXcQ" };
+
+  const denied = await ack(guest, "video:share", video);
+  assert.equal(denied.ok, false);
+  assert.match(denied.error ?? "", /host/i);
+
+  const guestAssignAttempt = await ack(guest, "music:permissions", { participantIds: [guest.id] });
+  assert.equal(guestAssignAttempt.ok, false);
+  assert.match(guestAssignAttempt.error ?? "", /host/i);
+
+  const granted = await ack(host, "music:permissions", { participantIds: [guest.id] });
+  assert.equal(granted.ok, true);
+  assert.deepEqual(granted.participantIds, [guest.id]);
+  assert.equal((await ack(guest, "video:share", video)).ok, true);
+
+  const revoked = await ack(host, "music:permissions", { participantIds: [] });
+  assert.equal(revoked.ok, true);
+  const deniedAfterRevoke = await ack(guest, "video:share", { videoId: "M7lc1UVf-VE" });
+  assert.equal(deniedAfterRevoke.ok, false);
+});
