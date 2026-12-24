@@ -40,7 +40,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     }
     const updatePhase = () => {
       const elapsed = Math.max(0, (Date.now() - journeyStartedAt) / 1000);
-      const nextPhase = elapsed % 100 >= 80 ? "LAKESIDE REST STOP" : "MOONLIT FOREST ROAD";
+      const routeTime = elapsed % 240;
+      const nextPhase = routeTime < 80 ? "MOONLIT FOREST ROAD"
+        : routeTime < 150 ? "MOUNTAIN PASS"
+        : routeTime < 175 ? "LAKESIDE REST STOP"
+        : "RIVERSIDE ROAD";
       setJourneyPhase(current => current === nextPhase ? current : nextPhase);
     };
     updatePhase();
@@ -173,6 +177,29 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     makeBench(-2.12, "left");
     makeBench(2.12, "right");
 
+    // Small lived-in details make the cabin feel shared rather than like an empty showroom.
+    const pillowMat = material("#879078");
+    const pillowTrim = material("#c5a77e");
+    for (const side of [-1, 1]) {
+      for (const z of [-2.35, 2.35]) {
+        const pillow = addBox(cabin, 0.42, 0.16, 0.48, pillowMat, side * 2.48, 1.55, z, false);
+        pillow.rotation.z = side * -0.12;
+        addBox(cabin, 0.025, 0.17, 0.5, pillowTrim, side * 2.48, 1.55, z, false);
+      }
+      for (const z of [-0.95, 0.95]) {
+        const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.055, 12), darkWood);
+        holder.position.set(side * 2.56, 0.79, z);
+        cabin.add(holder);
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.17, 12), material("#d8c5a5", 0.45));
+        cup.position.set(side * 2.56, 0.9, z);
+        cabin.add(cup);
+        const tea = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), material("#70503a"));
+        tea.rotation.x = -Math.PI / 2;
+        tea.position.set(side * 2.56, 0.988, z);
+        cabin.add(tea);
+      }
+    }
+
     // A forward-facing passenger seat completes the seven-seat layout.
     const frontSeat = new THREE.Group();
     frontSeat.position.set(1.12, 0, -3.24);
@@ -236,6 +263,23 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       exterior.add(star);
     }
 
+    // A few softly glowing fireflies drift beside the road; keep the count low for integrated GPUs.
+    const fireflies: THREE.Mesh[] = [];
+    const fireflyMaterial = new THREE.MeshBasicMaterial({ color: "#f3d99b", transparent: true, opacity: 0.82 });
+    for (let i = 0; i < 18; i++) {
+      const firefly = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), fireflyMaterial);
+      const side = i % 2 === 0 ? -1 : 1;
+      const baseX = side * (4.35 + (i % 3) * 0.48);
+      const baseY = 0.7 + (i % 5) * 0.38;
+      const baseZ = -28 + (i * 7 % 35);
+      firefly.position.set(baseX, baseY, baseZ);
+      firefly.userData.baseX = baseX;
+      firefly.userData.baseY = baseY;
+      firefly.userData.baseZ = baseZ;
+      exterior.add(firefly);
+      fireflies.push(firefly);
+    }
+
     // Shared scenic pause: a quiet lakeside rest area appears on both sides of the van.
     const restStop = new THREE.Group();
     restStop.visible = false;
@@ -277,6 +321,76 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       fireGlow.position.set(side * 6.2, 0.7, -16.3);
       restStop.add(fireGlow);
     }
+
+    // A second biome: layered mountain silhouettes and a timber lookout bridge.
+    const mountainPass = new THREE.Group();
+    mountainPass.visible = false;
+    exterior.add(mountainPass);
+    const mountainMats = [material("#263b35"), material("#34483d"), material("#465849")];
+    for (let i = 0; i < 9; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = side * (7.2 + (i % 3) * 2.1);
+      const z = -34 + i * 5.2;
+      const peak = new THREE.Mesh(
+        new THREE.ConeGeometry(3.8 + (i % 3) * 0.8, 8 + (i % 4) * 1.7, 5),
+        mountainMats[i % mountainMats.length]!,
+      );
+      peak.position.set(x, 3.6, z);
+      peak.rotation.z = side * -0.08;
+      mountainPass.add(peak);
+      const snow = new THREE.Mesh(
+        new THREE.ConeGeometry(1.05 + (i % 2) * 0.25, 2.0, 5),
+        material("#aeb9a8"),
+      );
+      snow.position.set(x, 7.1 + (i % 4) * 0.85, z);
+      mountainPass.add(snow);
+    }
+    const lookout = new THREE.Group();
+    lookout.position.set(0, 0, -25);
+    mountainPass.add(lookout);
+    addBox(lookout, 10, 0.22, 0.5, darkWood, 0, 1.3, 0, false);
+    for (const x of [-4.7, -2.4, 0, 2.4, 4.7]) {
+      addBox(lookout, 0.16, 1.3, 0.16, woodLight, x, 0.68, 0, false);
+    }
+    for (const y of [0.8, 1.28]) addBox(lookout, 10, 0.12, 0.12, woodLight, 0, y, 0, false);
+
+    // A river bend with a small arched footbridge adds a distinct third moving landscape.
+    const riverside = new THREE.Group();
+    riverside.visible = false;
+    exterior.add(riverside);
+    const riverMat = new THREE.MeshPhysicalMaterial({ color: "#345c5a", roughness: 0.16, metalness: 0.12 });
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(24, 58), riverMat);
+    river.rotation.x = -Math.PI / 2;
+    river.position.set(0, -0.02, -27);
+    riverside.add(river);
+    const riverbankMat = material("#68735b");
+    for (const side of [-1, 1]) {
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.18, 62), riverbankMat);
+      bank.position.set(side * 13.2, 0.02, -28);
+      riverside.add(bank);
+    }
+    const bridge = new THREE.Group();
+    bridge.position.set(0, 0, -19);
+    riverside.add(bridge);
+    addBox(bridge, 8.5, 0.18, 1.15, woodLight, 0, 0.72, 0, false);
+    for (const side of [-1, 1]) {
+      for (let x = -3.7; x <= 3.71; x += 1.85) addBox(bridge, 0.13, 0.9, 0.13, darkWood, x, 1.12, side * 0.5, false);
+      addBox(bridge, 8.5, 0.12, 0.12, woodLight, 0, 1.52, side * 0.5, false);
+    }
+
+    // Rain is a deterministic route event shared by every client; points stay outside the cabin.
+    const rainPositions = new Float32Array(180 * 3);
+    for (let i = 0; i < 180; i++) {
+      // Seeded positions keep the weather layout visually consistent across clients.
+      rainPositions[i * 3] = -18 + ((i * 37) % 360) / 10;
+      rainPositions[i * 3 + 1] = ((i * 19) % 140) / 10;
+      rainPositions[i * 3 + 2] = -45 + ((i * 23) % 420) / 10;
+    }
+    const rainGeometry = new THREE.BufferGeometry();
+    rainGeometry.setAttribute("position", new THREE.BufferAttribute(rainPositions, 3));
+    const rainMaterial = new THREE.PointsMaterial({ color: "#b9c9c5", size: 0.055, transparent: true, opacity: 0.0, depthWrite: false });
+    const rain = new THREE.Points(rainGeometry, rainMaterial);
+    exterior.add(rain);
 
     // Lightweight stylized seated avatars. The local avatar is represented from first-person.
     const createNameTag = (name: string, color: string) => {
@@ -453,11 +567,16 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       if (startedAt) {
         // All clients derive route phase and scenery offset from the same server timestamp.
         const elapsed = Math.max(0, (Date.now() - startedAt) / 1000);
-        const cycleTime = elapsed % 100;
-        const completedCycles = Math.floor(elapsed / 100);
-        const totalDrivingTime = completedCycles * 80 + Math.min(cycleTime, 80);
-        const driving = cycleTime < 80;
+        const routeTime = elapsed % 240;
+        const routeCycle = Math.floor(elapsed / 240);
+        const forestTime = Math.max(0, Math.min(routeTime, 80));
+        const mountainTime = Math.max(0, Math.min(routeTime - 80, 70));
+        const riversideTime = Math.max(0, Math.min(routeTime - 175, 65));
+        const totalDrivingTime = routeCycle * 215 + forestTime + mountainTime + riversideTime;
+        const driving = !(routeTime >= 150 && routeTime < 175);
         restStop.visible = !driving;
+        mountainPass.visible = routeTime >= 80 && routeTime < 150;
+        riverside.visible = routeTime >= 175;
         for (const tree of treeGroups) {
           const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
           tree.position.z = ((baseZ + totalDrivingTime * 2.2 + 31) % 39 + 39) % 39 - 31;
@@ -466,13 +585,44 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           const baseZ = Number(mark.userData.baseZ ?? mark.position.z);
           mark.position.z = ((baseZ + totalDrivingTime * 8 + 63) % 60 + 60) % 60 - 63;
         }
+        mountainPass.position.z = ((-totalDrivingTime * 1.35) % 48 + 48) % 48;
+        riverside.position.z = ((-totalDrivingTime * 1.7) % 58 + 58) % 58;
+        // Rain sweeps through the mountain pass and fades before the riverside opens up.
+        const rainStrength = routeTime >= 112 && routeTime < 154
+          ? Math.min(1, (routeTime - 112) / 8, (154 - routeTime) / 8) : 0;
+        rainMaterial.opacity = rainStrength * 0.58;
+        const positions = rainGeometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < positions.count; i++) {
+          let y = positions.getY(i) - 0.24;
+          let z = positions.getZ(i) + 0.035;
+          if (y < 0) {
+            y = 12 + (i % 7) * 0.25;
+            z = -45 + (i * 13 % 42);
+          }
+          positions.setY(i, y);
+          positions.setZ(i, z);
+        }
+        positions.needsUpdate = true;
+        const dusk = routeTime >= 175 ? 0.16 : routeTime >= 80 ? 0.06 : 0;
+        scene.background = new THREE.Color("#182722").lerp(new THREE.Color("#263b43"), dusk);
+        scene.fog = new THREE.Fog("#182722", rainStrength > 0.1 ? 17 : 24, rainStrength > 0.1 ? 48 : 58);
         camera.position.x = mySeat.x + (driving ? Math.sin(elapsed * 1.25) * 0.012 : 0);
         camera.position.y = 1.48 + (driving ? Math.sin(elapsed * 2.1) * 0.007 : 0);
         camera.position.z = mySeat.z + (driving ? Math.cos(elapsed * 1.05) * 0.008 : 0);
       } else {
         restStop.visible = false;
+        mountainPass.visible = false;
+        riverside.visible = false;
+        rainMaterial.opacity = 0;
         camera.position.set(mySeat.x, 1.48, mySeat.z);
       }
+      fireflies.forEach((firefly, index) => {
+        const phase = time * 0.0007 + index * 1.7;
+        firefly.position.x = Number(firefly.userData.baseX) + Math.sin(phase) * 0.18;
+        firefly.position.y = Number(firefly.userData.baseY) + Math.sin(phase * 1.3) * 0.22;
+        firefly.position.z = Number(firefly.userData.baseZ) + Math.cos(phase * 0.7) * 0.16;
+        firefly.scale.setScalar(0.72 + (Math.sin(phase * 1.8) + 1) * 0.22);
+      });
       const now = Date.now();
       avatarGroups.forEach(({ id, group, wavingArm }, index) => {
         group.position.y = Math.sin(time * 0.0012 + index) * 0.012;
