@@ -8,9 +8,20 @@ type Message = { id: string; participantId: string; name: string; text: string; 
 type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string; journeyStartedAt?: number };
 type Ack = { ok: boolean; error?: string; room?: RoomState; participantIds?: string[] };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:3001` : window.location.origin);
+function getClientSessionId() {
+  const key = "van-session-id";
+  const saved = localStorage.getItem(key);
+  if (saved) return saved;
+  const value = typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `van-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  localStorage.setItem(key, value);
+  return value;
+}
 
 export default function App() {
   const socket = useMemo<Socket>(() => io(SERVER_URL, { autoConnect: false }), []);
+  const sessionId = useMemo(getClientSessionId, []);
   const [name, setName] = useState(localStorage.getItem("van-name") ?? "");
   const [code, setCode] = useState("");
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -28,7 +39,7 @@ export default function App() {
       setConnected(true);
       const previousRoomCode = roomRef.current?.code ?? savedRoomCode.current;
       if (previousRoomCode) {
-        socket.emit("room:join", { code: previousRoomCode, name: localStorage.getItem("van-name") || "Guest" }, (result: Ack) => {
+        socket.emit("room:join", { code: previousRoomCode, name: localStorage.getItem("van-name") || "Guest", sessionId }, (result: Ack) => {
           if (result.ok && result.room) {
             roomRef.current = result.room;
             savedRoomCode.current = result.room.code;
@@ -68,7 +79,7 @@ export default function App() {
   }
   function createRoom() {
     if (!validName()) return;
-    socket.emit("room:create", { name: name.trim() }, (result: Ack) => {
+    socket.emit("room:create", { name: name.trim(), sessionId }, (result: Ack) => {
       if (result.ok && result.room) { roomRef.current = result.room; savedRoomCode.current = result.room.code; localStorage.setItem("van-room-code", result.room.code); setRoom(result.room); setMessages(result.room.messages); setVideoId(result.room.videoId ?? ""); setError(""); }
       else setError(result.error ?? "Could not create a room.");
     });
@@ -76,7 +87,7 @@ export default function App() {
   function joinRoom(event?: FormEvent) {
     event?.preventDefault();
     if (!validName()) return;
-    socket.emit("room:join", { code, name: name.trim() }, (result: Ack) => {
+    socket.emit("room:join", { code, name: name.trim(), sessionId }, (result: Ack) => {
       if (result.ok && result.room) { roomRef.current = result.room; savedRoomCode.current = result.room.code; localStorage.setItem("van-room-code", result.room.code); setRoom(result.room); setMessages(result.room.messages); setError(""); }
       else setError(result.error ?? "Could not join this room.");
     });
