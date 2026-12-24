@@ -10,12 +10,12 @@ A self-hostable social van room for up to **7 simultaneous participants total**,
 - Express + Socket.IO real-time room server.
 - Private room creation and six-character invite codes.
 - Server-authoritative seven-seat admission limit and host handoff.
-- Real-time text chat and a YouTube embed.
+- Real-time text chat and room-wide shared YouTube video selection/embed.
 - Basic reconnect recovery by rejoining the last room.
 - Per-socket rate limits for room creation, joining and chat.
 - Production mode serves the built web client and Socket.IO API from one origin.
 
-Voice/video calling, screen sharing, image/PDF uploads, synchronized YouTube playback, accounts, persistent storage and production operations are **not implemented yet**. The project is not yet feature-equivalent to the full Van Santai product.
+Voice/video calling, screen sharing, image/PDF uploads, synchronized YouTube play/pause/seek, accounts, persistent storage and production operations are **not implemented yet**. The project is not yet feature-equivalent to the full Van Santai product.
 
 ## Requirements
 
