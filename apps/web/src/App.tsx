@@ -108,8 +108,17 @@ export default function App() {
     const current = room.musicControllerIds ?? [];
     const participantIds = allowed ? [...new Set([...current, participantId])] : current.filter(id => id !== participantId);
     socket.emit("music:permissions", { participantIds }, (result: Ack) => {
-      if (!result.ok) setError(result.error ?? "Could not update music permissions.");
-      else setError("");
+      if (!result.ok) {
+        setError(result.error ?? "Could not update music permissions.");
+        return;
+      }
+      const latest = roomRef.current;
+      if (latest) {
+        const nextRoom = { ...latest, musicControllerIds: result.participantIds ?? participantIds };
+        roomRef.current = nextRoom;
+        setRoom(nextRoom);
+      }
+      setError("");
     });
   }
   function shareVideo(event: FormEvent) {
