@@ -640,7 +640,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         const roadMotion = Math.min(1, Math.max(0, (driving ? 1 : 0)));
         cabin.rotation.z = Math.sin(elapsed * 1.15) * 0.0035 * roadMotion;
         cabin.rotation.x = Math.cos(elapsed * 0.82) * 0.0022 * roadMotion;
-        selfBody.rotation.z = mySeat.yaw + Math.sin(elapsed * 1.15 + 0.5) * 0.002 * roadMotion;
+        selfBody.rotation.z = Math.sin(elapsed * 1.15 + 0.5) * 0.002 * roadMotion;
         mountainPass.position.z = ((-totalDrivingTime * 1.35) % 48 + 48) % 48;
         riverside.position.z = ((-totalDrivingTime * 1.7) % 58 + 58) % 58;
         // Rain sweeps through the mountain pass and fades before the riverside opens up.
@@ -672,7 +672,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         rainMaterial.opacity = 0;
         camera.position.set(mySeat.x, 1.48, mySeat.z);
         cabin.rotation.set(0, 0, 0);
-        selfBody.rotation.z = mySeat.yaw;
+        selfBody.rotation.z = 0;
       }
       fireflies.forEach((firefly, index) => {
         const phase = time * 0.0007 + index * 1.7;
