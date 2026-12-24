@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { io, Socket } from "socket.io-client";
 import VanScene3D from "./VanScene3D";
+import CharacterPreview3D, { type AvatarAppearance } from "./CharacterPreview3D";
 
-type Person = { id: string; name: string; color: string; isOwner: boolean; connected?: boolean };
+type Person = { id: string; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string; journeyStartedAt?: number };
 type Ack = { ok: boolean; error?: string; room?: RoomState; participantIds?: string[] };
@@ -18,11 +19,39 @@ function getClientSessionId() {
   localStorage.setItem(key, value);
   return value;
 }
+const DEFAULT_AVATAR: AvatarAppearance = { skinTone: "#d8b99a", hairColor: "#30251f", outfitColor: "#536b57", hairStyle: "short" };
+const SKIN_OPTIONS = [
+  { value: "#f2c9a5", label: "Light" }, { value: "#d8b99a", label: "Warm" },
+  { value: "#b9815d", label: "Tan" }, { value: "#754c38", label: "Deep" },
+];
+const HAIR_OPTIONS = [
+  { value: "#30251f", label: "Espresso" }, { value: "#6b4936", label: "Chestnut" },
+  { value: "#b98b4b", label: "Honey" }, { value: "#202d37", label: "Midnight" },
+];
+const OUTFIT_OPTIONS = [
+  { value: "#536b57", label: "Forest" }, { value: "#ad775e", label: "Terracotta" },
+  { value: "#5c7180", label: "Ocean" }, { value: "#b49a70", label: "Sand" },
+  { value: "#7d6a9f", label: "Lavender" }, { value: "#d17c65", label: "Coral" },
+];
+function loadSavedAvatar(): AvatarAppearance {
+  try {
+    const value = JSON.parse(localStorage.getItem("van-avatar") ?? "{}") as Partial<AvatarAppearance>;
+    return {
+      skinTone: SKIN_OPTIONS.some(option => option.value === value.skinTone) ? value.skinTone! : DEFAULT_AVATAR.skinTone,
+      hairColor: HAIR_OPTIONS.some(option => option.value === value.hairColor) ? value.hairColor! : DEFAULT_AVATAR.hairColor,
+      outfitColor: OUTFIT_OPTIONS.some(option => option.value === value.outfitColor) ? value.outfitColor! : DEFAULT_AVATAR.outfitColor,
+      hairStyle: value.hairStyle === "curly" || value.hairStyle === "long" ? value.hairStyle : "short",
+    };
+  } catch {
+    return DEFAULT_AVATAR;
+  }
+}
 
 export default function App() {
   const socket = useMemo<Socket>(() => io(SERVER_URL, { autoConnect: false }), []);
   const sessionId = useMemo(getClientSessionId, []);
   const [name, setName] = useState(localStorage.getItem("van-name") ?? "");
+  const [avatar, setAvatar] = useState<AvatarAppearance>(loadSavedAvatar);
   const [code, setCode] = useState("");
   const [room, setRoom] = useState<RoomState | null>(null);
   const roomRef = useRef<RoomState | null>(null);
@@ -39,7 +68,7 @@ export default function App() {
       setConnected(true);
       const previousRoomCode = roomRef.current?.code ?? savedRoomCode.current;
       if (previousRoomCode) {
-        socket.emit("room:join", { code: previousRoomCode, name: localStorage.getItem("van-name") || "Guest", sessionId }, (result: Ack) => {
+        socket.emit("room:join", { code: previousRoomCode, name: localStorage.getItem("van-name") || "Guest", sessionId, avatar: loadSavedAvatar() }, (result: Ack) => {
           if (result.ok && result.room) {
             roomRef.current = result.room;
             savedRoomCode.current = result.room.code;
@@ -72,6 +101,13 @@ export default function App() {
     return () => { socket.removeAllListeners(); socket.disconnect(); };
   }, [socket]);
 
+  function changeAvatar<K extends keyof AvatarAppearance>(key: K, value: AvatarAppearance[K]) {
+    setAvatar(current => {
+      const next = { ...current, [key]: value };
+      localStorage.setItem("van-avatar", JSON.stringify(next));
+      return next;
+    });
+  }
   function validName() {
     const clean = name.trim().slice(0, 24);
     if (!clean) { setError("Please enter a display name."); return false; }
@@ -79,7 +115,7 @@ export default function App() {
   }
   function createRoom() {
     if (!validName()) return;
-    socket.emit("room:create", { name: name.trim(), sessionId }, (result: Ack) => {
+    socket.emit("room:create", { name: name.trim(), sessionId, avatar }, (result: Ack) => {
       if (result.ok && result.room) { roomRef.current = result.room; savedRoomCode.current = result.room.code; localStorage.setItem("van-room-code", result.room.code); setRoom(result.room); setMessages(result.room.messages); setVideoId(result.room.videoId ?? ""); setError(""); }
       else setError(result.error ?? "Could not create a room.");
     });
@@ -87,7 +123,7 @@ export default function App() {
   function joinRoom(event?: FormEvent) {
     event?.preventDefault();
     if (!validName()) return;
-    socket.emit("room:join", { code, name: name.trim(), sessionId }, (result: Ack) => {
+    socket.emit("room:join", { code, name: name.trim(), sessionId, avatar }, (result: Ack) => {
       if (result.ok && result.room) { roomRef.current = result.room; savedRoomCode.current = result.room.code; localStorage.setItem("van-room-code", result.room.code); setRoom(result.room); setMessages(result.room.messages); setError(""); }
       else setError(result.error ?? "Could not join this room.");
     });
@@ -152,6 +188,16 @@ export default function App() {
         <div className="seat-note"><span>✦</span> Just 7 people per van, including the host.</div></div>
       <div className="entry-card"><div className="card-icon">⌂</div><h2>Hop in the van</h2><p className="muted">Choose a name before you hit the road.</p>
         <label>Your name<input value={name} onChange={e => setName(e.target.value)} maxLength={24} placeholder="What should we call you?" /></label>
+        <div className="avatar-customizer">
+          <div className="avatar-customizer-heading"><div><b>Make your passenger</b><small>A little look that feels like you.</small></div><span>3D AVATAR</span></div>
+          <CharacterPreview3D appearance={avatar} />
+          <div className="avatar-selects">
+            <label>Skin tone<select value={avatar.skinTone} onChange={e => changeAvatar("skinTone", e.target.value)}>{SKIN_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+            <label>Hair color<select value={avatar.hairColor} onChange={e => changeAvatar("hairColor", e.target.value)}>{HAIR_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+            <label>Hair style<select value={avatar.hairStyle} onChange={e => changeAvatar("hairStyle", e.target.value as AvatarAppearance["hairStyle"])}><option value="short">Short</option><option value="curly">Curly</option><option value="long">Long</option></select></label>
+            <label>Outfit<select value={avatar.outfitColor} onChange={e => changeAvatar("outfitColor", e.target.value)}>{OUTFIT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+          </div>
+        </div>
         <button className="primary" onClick={createRoom} disabled={!connected}>Create a private van <span>↗</span></button>
         <div className="or"><span/>or join a friend<span/></div>
         <form onSubmit={joinRoom} className="join-form"><input aria-label="Room code" value={code} onChange={e => setCode(e.target.value.toUpperCase().slice(0,6))} placeholder="ENTER 6-DIGIT CODE" maxLength={6}/><button className="secondary" disabled={!connected || code.trim().length !== 6}>Join</button></form>
@@ -169,7 +215,7 @@ export default function App() {
           </div>}
         </section><section className="tool-card invite-card"><div className="tool-title"><span>↗</span><div><b>Bring your people</b><small>One link, seven seats total</small></div></div><div className="invite-code">{room.code}</div><button className="secondary copy" onClick={()=>navigator.clipboard.writeText(shareUrl).then(()=>setError("Invite link copied!")).catch(()=>setError("Copy failed — share code "+room.code))}>Copy invite link</button></section></div>
       </div>
-      <aside className="chat-panel"><div className="chat-head"><div><p className="eyebrow">THE GROUP CHAT</p><h2>Little messages</h2></div><span className="member-count">{room.count}/{room.capacity}</span></div><div className="people-list">{room.participants.map(p=><span key={p.id} title={p.name}><i style={{background:p.color}}/>{p.name}{p.isOwner && " · host"}{p.connected === false && " · reconnecting"}</span>)}</div><div className="messages">{messages.length===0 ? <div className="chat-empty"><span>☁</span><b>It’s quiet in here.</b><small>Say hi and get things rolling.</small></div> : messages.map(m=><article className={m.participantId===socket.id ? "message mine" : "message"} key={m.id}><b>{m.name}</b><p>{m.text}</p><time>{new Date(m.sentAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</time></article>)}</div><form className="message-form" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} maxLength={500} placeholder="Send a little something…"/><button aria-label="Send message" disabled={!draft.trim()}>↑</button></form>{error && <p className="error chat-error">{error}</p>}</aside>
+      <aside className="chat-panel"><div className="chat-head"><div><p className="eyebrow">THE GROUP CHAT</p><h2>Little messages</h2></div><span className="member-count">{room.count}/{room.capacity}</span></div><div className="people-list">{room.participants.map(p=><span key={p.id} title={p.name}><i style={{background:p.avatar?.outfitColor ?? p.color}}/>{p.name}{p.isOwner && " · host"}{p.connected === false && " · reconnecting"}</span>)}</div><div className="messages">{messages.length===0 ? <div className="chat-empty"><span>☁</span><b>It’s quiet in here.</b><small>Say hi and get things rolling.</small></div> : messages.map(m=><article className={m.participantId===socket.id ? "message mine" : "message"} key={m.id}><b>{m.name}</b><p>{m.text}</p><time>{new Date(m.sentAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</time></article>)}</div><form className="message-form" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} maxLength={500} placeholder="Send a little something…"/><button aria-label="Send message" disabled={!draft.trim()}>↑</button></form>{error && <p className="error chat-error">{error}</p>}</aside>
     </section>}
   </main>;
 }
