@@ -14,7 +14,7 @@ A self-hostable social van room for up to **7 simultaneous participants total**,
 - Host-controlled music permissions: the host can grant or revoke music selection rights for individual room members; the server enforces the permission.
 - Immersive Three.js cabin with a first-person passenger camera, opposing seat rows, panoramic windows, warm wood-and-lamp lighting, seated passenger avatars, and a moonlit forest road that moves during the shared journey.
 - Stable browser session identity with a 15-second reconnect seat reservation; returning passengers recover their seat and host role.
-- Host-controlled shared journey start; all clients derive the moving scenery from the same server timestamp.
+- Host-controlled shared journey start; all clients derive the moving scenery from the same server timestamp, including an automatic lakeside rest stop and gentle passenger-seat motion.
 - Customizable passenger appearance (skin tone, hair color/style and outfit color), validated by the server and retained across reconnects.
 - Stable server-assigned seats that are restored after reconnect, seat switching into unoccupied positions, plus a shared wave gesture with first-person hand animation.
 - First-person look controls via pointer/touch drag, keyboard arrows and a view reset control.
