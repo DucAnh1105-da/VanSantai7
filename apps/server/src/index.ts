@@ -125,7 +125,7 @@ function leaveRoom(socket: Socket) {
     return;
   }
   if (room.ownerId === socket.id) {
-    const nextOwner = [...room.participants.values()].find((person) => person.connected);
+    const nextOwner = [...room.participants.values()].sort((a, b) => a.seatIndex - b.seatIndex).find((person) => person.connected);
     if (nextOwner) {
       room.ownerId = nextOwner.id;
       nextOwner.isOwner = true;
@@ -161,7 +161,7 @@ function markDisconnected(socket: Socket) {
     currentRoom.musicControllerIds.delete(socket.id);
     disconnectTimers.delete(disconnectTimerKey(code, stale.sessionId));
     if (currentRoom.ownerId === socket.id) {
-      const nextOwner = [...currentRoom.participants.values()].find((person) => person.connected);
+      const nextOwner = [...currentRoom.participants.values()].sort((a, b) => a.seatIndex - b.seatIndex).find((person) => person.connected);
       if (nextOwner) {
         currentRoom.ownerId = nextOwner.id;
         nextOwner.isOwner = true;
@@ -206,7 +206,7 @@ io.on("connection", (socket) => {
     if (!room) return fail(callback, "Room not found. Check the code and try again.");
     const sessionId = cleanSessionId(payload.sessionId);
     const previousParticipant = [...room.participants.values()].find(
-      (participant) => participant.sessionId === sessionId,
+      (participant) => participant.id === socket.id || participant.sessionId === sessionId,
     );
     if (previousParticipant?.id === socket.id && socketRoom.get(socket.id) === code) {
       return callback?.({ ok: true, room: roomSnapshot(room) });
