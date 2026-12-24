@@ -239,6 +239,23 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, -0.03, -35);
     exterior.add(road);
+    // Continuous terrain gives the roadside props a grounded horizon instead of a floating diorama.
+    const terrainMat = material("#24372d");
+    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(64, 88), terrainMat);
+    terrain.rotation.x = -Math.PI / 2;
+    terrain.position.set(0, -0.105, -36);
+    terrain.receiveShadow = true;
+    exterior.add(terrain);
+    const shoulderMat = material("#625b49");
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 70), shoulderMat);
+      shoulder.rotation.x = -Math.PI / 2;
+      shoulder.position.set(side * 4.45, -0.018, -35);
+      exterior.add(shoulder);
+      const verge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 70), material("#536247"));
+      verge.position.set(side * 5.55, 0.015, -35);
+      exterior.add(verge);
+    }
     const roadEdgeMat = material("#b7a17e");
     for (const x of [-3.4, 3.4]) {
       const edge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 70), roadEdgeMat);
