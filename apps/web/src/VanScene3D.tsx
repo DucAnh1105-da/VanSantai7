@@ -173,6 +173,29 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     makeBench(-2.12, "left");
     makeBench(2.12, "right");
 
+    // Small lived-in details make the cabin feel shared rather than like an empty showroom.
+    const pillowMat = material("#879078");
+    const pillowTrim = material("#c5a77e");
+    for (const side of [-1, 1]) {
+      for (const z of [-2.35, 2.35]) {
+        const pillow = addBox(cabin, 0.42, 0.16, 0.48, pillowMat, side * 2.48, 1.55, z, false);
+        pillow.rotation.z = side * -0.12;
+        addBox(cabin, 0.025, 0.17, 0.5, pillowTrim, side * 2.48, 1.55, z, false);
+      }
+      for (const z of [-0.95, 0.95]) {
+        const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.055, 12), darkWood);
+        holder.position.set(side * 2.56, 0.79, z);
+        cabin.add(holder);
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.17, 12), material("#d8c5a5", 0.45));
+        cup.position.set(side * 2.56, 0.9, z);
+        cabin.add(cup);
+        const tea = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), material("#70503a"));
+        tea.rotation.x = -Math.PI / 2;
+        tea.position.set(side * 2.56, 0.988, z);
+        cabin.add(tea);
+      }
+    }
+
     // A forward-facing passenger seat completes the seven-seat layout.
     const frontSeat = new THREE.Group();
     frontSeat.position.set(1.12, 0, -3.24);
@@ -234,6 +257,23 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const star = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), starMaterial);
       star.position.set(-24 + (i * 13 % 48), 5 + (i * 7 % 15), -27 - (i % 6) * 4);
       exterior.add(star);
+    }
+
+    // A few softly glowing fireflies drift beside the road; keep the count low for integrated GPUs.
+    const fireflies: THREE.Mesh[] = [];
+    const fireflyMaterial = new THREE.MeshBasicMaterial({ color: "#f3d99b", transparent: true, opacity: 0.82 });
+    for (let i = 0; i < 18; i++) {
+      const firefly = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), fireflyMaterial);
+      const side = i % 2 === 0 ? -1 : 1;
+      const baseX = side * (4.35 + (i % 3) * 0.48);
+      const baseY = 0.7 + (i % 5) * 0.38;
+      const baseZ = -28 + (i * 7 % 35);
+      firefly.position.set(baseX, baseY, baseZ);
+      firefly.userData.baseX = baseX;
+      firefly.userData.baseY = baseY;
+      firefly.userData.baseZ = baseZ;
+      exterior.add(firefly);
+      fireflies.push(firefly);
     }
 
     // Shared scenic pause: a quiet lakeside rest area appears on both sides of the van.
@@ -473,6 +513,13 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         restStop.visible = false;
         camera.position.set(mySeat.x, 1.48, mySeat.z);
       }
+      fireflies.forEach((firefly, index) => {
+        const phase = time * 0.0007 + index * 1.7;
+        firefly.position.x = Number(firefly.userData.baseX) + Math.sin(phase) * 0.18;
+        firefly.position.y = Number(firefly.userData.baseY) + Math.sin(phase * 1.3) * 0.22;
+        firefly.position.z = Number(firefly.userData.baseZ) + Math.cos(phase * 0.7) * 0.16;
+        (firefly.material as THREE.MeshBasicMaterial).opacity = 0.48 + (Math.sin(phase * 1.8) + 1) * 0.2;
+      });
       const now = Date.now();
       avatarGroups.forEach(({ id, group, wavingArm }, index) => {
         group.position.y = Math.sin(time * 0.0012 + index) * 0.012;
