@@ -38,13 +38,19 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 1e6,
 });
 
-type Participant = { id: string; sessionId: string; name: string; color: string; isOwner: boolean; connected: boolean; joinedAt: number };
+type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
+type Participant = { id: string; sessionId: string; name: string; color: string; avatar: AvatarAppearance; isOwner: boolean; connected: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; journeyStartedAt?: number; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
 const palette = ["#F4A261", "#8ECAE6", "#B8C0FF", "#A7C957", "#F28482", "#CDB4DB", "#FFD166"];
+const avatarSkinTones = ["#f2c9a5", "#d8b99a", "#b9815d", "#754c38"];
+const avatarHairColors = ["#30251f", "#6b4936", "#b98b4b", "#202d37"];
+const avatarOutfitColors = ["#536b57", "#ad775e", "#5c7180", "#b49a70", "#7d6a9f", "#d17c65"];
+const avatarHairStyles = ["short", "curly", "long"] as const;
+const defaultAvatar: AvatarAppearance = { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: "#536b57", hairStyle: "short" };
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const disconnectTimerKey = (code: string, sessionId: string) => `${code}:${sessionId}`;
@@ -67,10 +73,21 @@ function cleanSessionId(value: unknown): string {
   const sessionId = String(value ?? "").trim();
   return /^[A-Za-z0-9_-]{12,80}$/.test(sessionId) ? sessionId : randomUUID();
 }
+function cleanAvatar(value: unknown): AvatarAppearance {
+  const candidate = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
+  const pick = (input: unknown, allowed: readonly string[], fallback: string) =>
+    typeof input === "string" && allowed.includes(input) ? input : fallback;
+  return {
+    skinTone: pick(candidate.skinTone, avatarSkinTones, defaultAvatar.skinTone),
+    hairColor: pick(candidate.hairColor, avatarHairColors, defaultAvatar.hairColor),
+    outfitColor: pick(candidate.outfitColor, avatarOutfitColors, defaultAvatar.outfitColor),
+    hairStyle: pick(candidate.hairStyle, avatarHairStyles, defaultAvatar.hairStyle) as AvatarAppearance["hairStyle"],
+  };
+}
 function roomSnapshot(room: Room) {
   return {
     code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
-    participants: [...room.participants.values()].map(({ id, name, color, isOwner, connected }) => ({ id, name, color, isOwner, connected })),
+    participants: [...room.participants.values()].map(({ id, name, color, avatar, isOwner, connected }) => ({ id, name, color, avatar, isOwner, connected })),
     musicControllerIds: [...room.musicControllerIds],
     messages: room.messages.slice(-60), videoId: room.videoId, journeyStartedAt: room.journeyStartedAt,
   };
@@ -164,13 +181,13 @@ function markDisconnected(socket: Socket) {
 }
 
 io.on("connection", (socket) => {
-  socket.on("room:create", (payload: { name?: string; sessionId?: string } = {}, callback?: Ack) => {
+  socket.on("room:create", (payload: { name?: string; sessionId?: string; avatar?: unknown } = {}, callback?: Ack) => {
     if (!allowEvent(socket, "room:create", 5)) return fail(callback, "Please wait before creating another room.");
     leaveRoom(socket);
     const code = createUniqueCode();
     const now = Date.now();
     const participant: Participant = {
-      id: socket.id, sessionId: cleanSessionId(payload.sessionId), name: cleanName(payload.name), color: palette[0], isOwner: true, connected: true, joinedAt: now,
+      id: socket.id, sessionId: cleanSessionId(payload.sessionId), name: cleanName(payload.name), color: palette[0], avatar: cleanAvatar(payload.avatar), isOwner: true, connected: true, joinedAt: now,
     };
     const room: Room = {
       code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(),
@@ -182,7 +199,7 @@ io.on("connection", (socket) => {
     callback?.({ ok: true, room: roomSnapshot(room) });
   });
 
-  socket.on("room:join", (payload: { code?: string; name?: string; sessionId?: string } = {}, callback?: Ack) => {
+  socket.on("room:join", (payload: { code?: string; name?: string; sessionId?: string; avatar?: unknown } = {}, callback?: Ack) => {
     if (!allowEvent(socket, "room:join", 10)) return fail(callback, "Too many join attempts. Please wait.");
     const code = String(payload.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
     const room = rooms.get(code);
@@ -221,6 +238,7 @@ io.on("connection", (socket) => {
     const participant: Participant = {
       id: socket.id, sessionId, name: cleanName(payload.name),
       color: previousParticipant?.color ?? palette[target.participants.size % palette.length],
+      avatar: previousParticipant?.avatar ?? cleanAvatar(payload.avatar),
       isOwner: target.ownerId === socket.id, connected: true, joinedAt: previousParticipant?.joinedAt ?? Date.now(),
     };
     target.participants.set(socket.id, participant);
