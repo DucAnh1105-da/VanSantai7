@@ -307,7 +307,7 @@ const cleanup = setInterval(() => {
     if (room.participants.size === 0 || now - room.updatedAt > ROOM_TTL_MS) {
       for (const participant of room.participants.values()) {
         socketRoom.delete(participant.id);
-        const timer = disconnectTimers.get(participant.sessionId);
+        const timer = disconnectTimers.get(disconnectTimerKey(code, participant.sessionId));
         if (timer) clearTimeout(timer);
         disconnectTimers.delete(disconnectTimerKey(code, participant.sessionId));
         io.sockets.sockets.get(participant.id)?.leave(code);
