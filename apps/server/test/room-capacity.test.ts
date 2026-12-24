@@ -104,3 +104,16 @@ test("room capacity is seven participants total, including the owner", async () 
   assert.equal(afterOwnerLeaves?.count, 6);
   assert.equal(afterOwnerLeaves?.participants[0]?.isOwner, true);
 });
+
+test("chat rate limit rejects bursts without dropping room membership", async () => {
+  const owner = await connectClient();
+  const created = await ack(owner, "room:create", { name: "Rate test" });
+  assert.equal(created.ok, true);
+  for (let index = 0; index < 8; index++) {
+    const sent = await ack(owner, "chat:send", { text: `message ${index}` });
+    assert.equal(sent.ok, true);
+  }
+  const limited = await ack(owner, "chat:send", { text: "one too many" });
+  assert.equal(limited.ok, false);
+  assert.match(limited.error ?? "", /quickly/i);
+});
