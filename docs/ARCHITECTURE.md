@@ -29,7 +29,7 @@ This is process-local state. The reconnect timer and room registry are not share
 
 - Only the room owner may start the journey.
 - The server stores the first departure timestamp and broadcasts room state.
-- Clients use the timestamp to calculate scenery movement; camera direction remains local.
+- Clients use the timestamp to calculate scenery movement and route phase; the current route cycles through 80 seconds of moonlit forest travel and a 20-second lakeside rest stop. Gentle camera sway is local to the passenger; camera direction remains local.
 - The journey timestamp survives browser refresh while the in-memory room remains alive.
 
 ## Current boundaries
