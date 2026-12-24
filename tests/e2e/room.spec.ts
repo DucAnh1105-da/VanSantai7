@@ -51,7 +51,9 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await guest.getByRole("button", { name: "Join", exact: true }).click();
     await expect(host.locator(".member-count")).toHaveText("2/7");
     await expect(guest.locator(".van3d-shell")).toBeVisible();
-    console.log("E2E: guest joined");
+    await guest.locator(".seat-picker select").selectOption("2");
+    await expect(guest.locator(".seat-picker select")).toHaveValue("2");
+    console.log("E2E: guest selected an available seat");
 
     await host.getByRole("button", { name: /Start journey/ }).click();
     await expect(host.locator(".van3d-live")).toContainText("ON THE ROAD");
