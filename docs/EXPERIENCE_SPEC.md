@@ -13,7 +13,7 @@ It is a social hangout, not a driving simulator or a conventional chat dashboard
 - Seating: two opposing benches with three seats each, plus one forward-facing passenger seat.
 - Camera: first-person from the participant's assigned seat; look freely within cabin-safe yaw and pitch limits.
 - Journey: automatic scenic movement, initiated by the host; all clients derive the same route phase from the server departure timestamp.
-- Art direction: stylized 3D, warm wood and fabric, amber cabin lights, moonlit forest, calm lakeside rest stop.
+- Art direction: stylized 3D, warm wood and fabric, amber cabin lights, moonlit forest, layered mountain pass, quiet lakeside stop and reflective riverside road.
 - Personal state: camera orientation and interface panels remain local to each browser.
 - Shared state: roster, seat assignment, avatar appearance, gestures, journey start timestamp, chat and shared video selection.
 
