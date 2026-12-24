@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { io, Socket } from "socket.io-client";
 import VanScene3D from "./VanScene3D";
 
-type Person = { id: string; name: string; color: string; isOwner: boolean };
+type Person = { id: string; name: string; color: string; isOwner: boolean; connected?: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string; journeyStartedAt?: number };
 type Ack = { ok: boolean; error?: string; room?: RoomState; participantIds?: string[] };
@@ -160,7 +160,7 @@ export default function App() {
           </div>}
         </section><section className="tool-card invite-card"><div className="tool-title"><span>↗</span><div><b>Bring your people</b><small>One link, seven seats total</small></div></div><div className="invite-code">{room.code}</div><button className="secondary copy" onClick={()=>navigator.clipboard.writeText(shareUrl).then(()=>setError("Invite link copied!")).catch(()=>setError("Copy failed — share code "+room.code))}>Copy invite link</button></section></div>
       </div>
-      <aside className="chat-panel"><div className="chat-head"><div><p className="eyebrow">THE GROUP CHAT</p><h2>Little messages</h2></div><span className="member-count">{room.count}/{room.capacity}</span></div><div className="people-list">{room.participants.map(p=><span key={p.id} title={p.name}><i style={{background:p.color}}/>{p.name}{p.isOwner && " · host"}</span>)}</div><div className="messages">{messages.length===0 ? <div className="chat-empty"><span>☁</span><b>It’s quiet in here.</b><small>Say hi and get things rolling.</small></div> : messages.map(m=><article className={m.participantId===socket.id ? "message mine" : "message"} key={m.id}><b>{m.name}</b><p>{m.text}</p><time>{new Date(m.sentAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</time></article>)}</div><form className="message-form" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} maxLength={500} placeholder="Send a little something…"/><button aria-label="Send message" disabled={!draft.trim()}>↑</button></form>{error && <p className="error chat-error">{error}</p>}</aside>
+      <aside className="chat-panel"><div className="chat-head"><div><p className="eyebrow">THE GROUP CHAT</p><h2>Little messages</h2></div><span className="member-count">{room.count}/{room.capacity}</span></div><div className="people-list">{room.participants.map(p=><span key={p.id} title={p.name}><i style={{background:p.color}}/>{p.name}{p.isOwner && " · host"}{p.connected === false && " · reconnecting"}</span>)}</div><div className="messages">{messages.length===0 ? <div className="chat-empty"><span>☁</span><b>It’s quiet in here.</b><small>Say hi and get things rolling.</small></div> : messages.map(m=><article className={m.participantId===socket.id ? "message mine" : "message"} key={m.id}><b>{m.name}</b><p>{m.text}</p><time>{new Date(m.sentAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</time></article>)}</div><form className="message-form" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} maxLength={500} placeholder="Send a little something…"/><button aria-label="Send message" disabled={!draft.trim()}>↑</button></form>{error && <p className="error chat-error">{error}</p>}</aside>
     </section>}
   </main>;
 }
