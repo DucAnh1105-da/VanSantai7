@@ -256,3 +256,38 @@ test("only the host and host-designated participants can share music", async () 
   const deniedAfterRevoke = await ack(guest, "video:share", { videoId: "M7lc1UVf-VE" });
   assert.equal(deniedAfterRevoke.ok, false);
 });
+
+test("music permissions remain valid after host handoff and the new host can reassign them", async () => {
+  const host = await connectClient();
+  const designated = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Original host" });
+  assert.equal(created.ok, true);
+  const code = created.room!.code;
+
+  const designatedJoin = await ack(designated, "room:join", { code, name: "Designated passenger" });
+  assert.equal(designatedJoin.ok, true);
+  const guestJoin = await ack(guest, "room:join", { code, name: "Guest" });
+  assert.equal(guestJoin.ok, true);
+
+  const granted = await ack(host, "music:permissions", { participantIds: [designated.id] });
+  assert.equal(granted.ok, true);
+  assert.equal((await ack(designated, "video:share", { videoId: "dQw4w9WgXcQ" })).ok, true);
+
+  const handoff = new Promise<Ack["room"]>(resolve => designated.once("room:state", resolve));
+  host.emit("room:leave");
+  const transferred = await handoff;
+  assert.equal(transferred?.participants.find(person => person.isOwner)?.id, designated.id);
+  assert.equal(transferred?.participants.some(person => person.id === host.id), false);
+
+  // The newly promoted host keeps host authority and can assign a different passenger.
+  const reassigned = await ack(designated, "music:permissions", { participantIds: [guest.id] });
+  assert.equal(reassigned.ok, true);
+  assert.deepEqual(reassigned.participantIds, [guest.id]);
+  assert.equal((await ack(guest, "video:share", { videoId: "M7lc1UVf-VE" })).ok, true);
+
+  // The former host has left the room and can no longer share media.
+  const formerHostDenied = await ack(host, "video:share", { videoId: "dQw4w9WgXcQ" });
+  assert.equal(formerHostDenied.ok, false);
+  assert.match(formerHostDenied.error ?? "", /join a room/i);
+});
