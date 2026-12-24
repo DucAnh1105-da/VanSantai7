@@ -3,7 +3,7 @@ import * as THREE from "three";
 import "./VanScene3D.css";
 
 type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
-type Person = { id: string; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
+type Person = { id: string; seatIndex?: number; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
 type Props = {
   participants: Person[];
   capacity: number;
@@ -23,7 +23,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
-  const participantKey = JSON.stringify(participants.map(({ id, name, color, avatar, isOwner, connected }) => [id, name, color, avatar, isOwner, connected]));
+  const participantKey = JSON.stringify(participants.map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => [id, seatIndex, name, color, avatar, isOwner, connected]));
   const resetRef = useRef<(() => void) | null>(null);
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
   journeyStartedAtRef.current = journeyStartedAt;
@@ -37,8 +37,9 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     scene.fog = new THREE.Fog("#182722", 24, 58);
     const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 100);
     const myIndex = participants.findIndex((person) => person.id === currentParticipantId);
-    const mySeat = SEATS[Math.max(0, myIndex)] ?? SEATS[0]!;
-    const myAppearance = participants.find((person) => person.id === currentParticipantId)?.avatar ?? { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: "#536b57", hairStyle: "short" as const };
+    const myPerson = participants.find((person) => person.id === currentParticipantId);
+    const mySeat = SEATS[myPerson?.seatIndex ?? Math.max(0, myIndex)] ?? SEATS[0]!;
+    const myAppearance = myPerson?.avatar ?? { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: "#536b57", hairStyle: "short" as const };
     const homeYaw = mySeat.yaw;
     const homePitch = -0.035;
     const view = { yaw: homeYaw, pitch: homePitch, dragging: false, pointerX: 0, pointerY: 0 };
@@ -242,7 +243,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     };
     const avatarGroups: THREE.Group[] = [];
     participants.forEach((person, index) => {
-      const seat = SEATS[index];
+      const seat = SEATS[person.seatIndex ?? index];
       if (!seat || person.id === currentParticipantId) return;
       const avatar = new THREE.Group();
       avatar.position.set(seat.x, 0, seat.z);
