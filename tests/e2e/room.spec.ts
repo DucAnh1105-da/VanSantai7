@@ -57,11 +57,15 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(guest.getByText("Hello from the host")).toBeVisible();
     console.log("E2E: chat delivered");
 
-    await guest.locator(".video-form input").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    await expect(guest.locator(".video-form input")).toBeDisabled();
     await expect(guest.locator(".video-form button")).toBeDisabled();
     await host.locator(".music-person").filter({ hasText: "Guest" }).locator("input").check();
+    await expect(guest.locator(".video-form input")).toBeEnabled();
     await expect(guest.locator(".video-form button")).toBeEnabled();
+    console.log("E2E: host granted guest music permission");
+    await guest.locator(".video-form input").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
     await guest.getByRole("button", { name: "Share", exact: true }).click();
+    console.log("E2E: guest shared YouTube video");
     await expect(host.locator("iframe[title=\"Shared YouTube video\"]")).toHaveAttribute("src", /dQw4w9WgXcQ/);
 
     await host.reload({ waitUntil: "domcontentloaded" });
