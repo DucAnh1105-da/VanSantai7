@@ -187,3 +187,30 @@
   text-transform: none;
 }
 .avatar-selects select:focus { border-color: #8c9b7c; box-shadow: 0 0 0 2px #8c9b7c22; }
+
+.wave-hello {
+  border: 1px solid #d8c39a55;
+  border-radius: 7px;
+  padding: 10px 12px;
+  background: #e9dfca;
+  color: #39483c;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.wave-hello:hover { background: #f3e8d3; }
+.wave-hello span { margin-left: 5px; }
+.gesture-notice {
+  align-self: flex-start;
+  margin-top: 9px;
+  padding: 8px 12px;
+  border: 1px solid #d8c39a2d;
+  border-radius: 20px;
+  background: #26372e;
+  color: #e8d8bc;
+  font-size: 9px;
+  letter-spacing: .5px;
+}
+@media (max-width: 700px) {
+  .wave-hello { font-size: 9px; padding: 9px 10px; }
+}
