@@ -3,6 +3,8 @@ services:
     name: van-santai-7
     runtime: node
     plan: free
+    region: singapore
+    autoDeploy: true
     buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /health
