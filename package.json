@@ -5,7 +5,9 @@
   "workspaces": [
     "apps/*"
   ],
+  "engines": { "node": ">=20.19.0" },
   "scripts": {
+    "start": "node apps/server/dist/index.js",
     "dev": "concurrently -k -n server,web -c blue,green \"npm run dev -w @vansantai/server\" \"npm run dev -w @vansantai/web\"",
     "build": "npm run build -w @vansantai/server && npm run build -w @vansantai/web",
     "typecheck": "npm run typecheck -w @vansantai/server && npm run typecheck -w @vansantai/web",
