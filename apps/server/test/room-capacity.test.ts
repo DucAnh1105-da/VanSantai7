@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { io, type Socket } from "socket.io-client";
 import { after, before, test } from "node:test";
 
-type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; participants: Array<{ id: string; name: string; isOwner: boolean }> } };
+type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; participants: Array<{ id: string; name: string; isOwner: boolean; connected?: boolean }> } };
 const sockets: Socket[] = [];
 let serverProcess: ChildProcess;
 let baseUrl = "";
@@ -99,7 +99,7 @@ test("room capacity is seven participants total, including the owner", async () 
   const ownerTransfer = new Promise<Ack["room"]>(resolve => {
     guests[0]!.once("room:state", resolve);
   });
-  owner.disconnect();
+  owner.emit("room:leave");
   const afterOwnerLeaves = await ownerTransfer;
   assert.equal(afterOwnerLeaves?.count, 6);
   assert.equal(afterOwnerLeaves?.participants[0]?.isOwner, true);
@@ -137,6 +137,12 @@ test("a refreshed host reclaims the same seat without losing ownership", async (
   const code = created.room!.code;
   const joined = await ack(guest, "room:join", { code, name: "Guest", sessionId: "stable-guest-session-456" });
   assert.equal(joined.ok, true);
+
+  const disconnectedState = new Promise<Ack["room"]>(resolve => guest.once("room:state", resolve));
+  oldHost.disconnect();
+  const offlineRoom = await disconnectedState;
+  assert.equal(offlineRoom?.count, 2);
+  assert.equal(offlineRoom?.participants.find((person) => person.name === "Host")?.connected, false);
 
   const refreshedHost = await connectClient();
   const recovered = await ack(refreshedHost, "room:join", { code, name: "Host", sessionId });
