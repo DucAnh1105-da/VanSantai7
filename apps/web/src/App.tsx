@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { io, Socket } from "socket.io-client";
+import VanScene3D from "./VanScene3D";
 
 type Person = { id: string; name: string; color: string; isOwner: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
@@ -134,7 +135,8 @@ export default function App() {
       <footer>MADE FOR THE MOMENTS IN BETWEEN <span>✳</span></footer>
     </section> : <section className="room-layout">
       <div className="room-main"><div className="room-heading"><div><p className="eyebrow">PRIVATE VAN · {room.code}</p><h1>Pull up a seat.</h1></div><button className="leave" onClick={leaveRoom}>Leave van ↗</button></div>
-        <div className="van-scene"><div className="scene-stars">✦　 ·　 ✧　 ·　 ✦</div><div className="scene-window"><div className="scene-moon"/><div className="scene-mountains"/></div><div className="cabin-label">THE COZY CABIN</div><div className="seat-grid">{room.participants.map((person) => <div className="seat" key={person.id}><div className="avatar" style={{background:person.color}}>{person.name.slice(0,1).toUpperCase()}</div><span>{person.name}{person.isOwner ? " ✦" : ""}</span></div>)}{Array.from({length:Math.max(0,room.capacity-room.count)},(_,i)=><div className="seat empty" key={`empty-${i}`}><div className="avatar">＋</div><span>Open seat</span></div>)}</div><div className="floor-line"/></div>
+        <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} />
+
         <div className="room-tools"><section className="tool-card"><div className="tool-title"><span>♫</span><div><b>Watch together</b><small>Share a YouTube video</small></div></div><form className="video-form" onSubmit={shareVideo}><input value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste a YouTube link" disabled={!canControlMusic}/><button className="secondary" disabled={!canControlMusic}>Share</button></form>{videoId && <div className="video-frame"><iframe src={`https://www.youtube-nocookie.com/embed/${videoId}`} title="Shared YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>}
           {!canControlMusic && <p className="music-note">Only the host and people chosen by the host can change the music.</p>}
           {isHost && <div className="music-permissions"><b>Who can change the music?</b><small>You are the host. Choose who gets music controls.</small>{room.participants.filter(person => !person.isOwner).map(person => <label className="music-person" key={person.id}><span>{person.name}</span><input type="checkbox" checked={(room.musicControllerIds ?? []).includes(person.id)} onChange={event => setMusicPermission(person.id, event.target.checked)} /></label>)}
