@@ -182,6 +182,22 @@ test("avatar appearance is validated and shared with room participants", async (
   });
 });
 
+test("a passenger wave gesture is broadcast with the sender identity", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Host" });
+  assert.equal(created.ok, true);
+  const joined = await ack(guest, "room:join", { code: created.room!.code, name: "Guest" });
+  assert.equal(joined.ok, true);
+
+  const hostNotice = new Promise<{ participantId: string; gesture: string }>(resolve => host.once("avatar:gesture", resolve));
+  const sent = await ack(guest, "avatar:gesture", { gesture: "wave" });
+  assert.equal(sent.ok, true);
+  const event = await hostNotice;
+  assert.equal(event.participantId, guest.id);
+  assert.equal(event.gesture, "wave");
+});
+
 test("chat rate limit rejects bursts without dropping room membership", async () => {
   const owner = await connectClient();
   const created = await ack(owner, "room:create", { name: "Rate test" });
