@@ -16,6 +16,7 @@ A self-hostable social van room for up to **7 simultaneous participants total**,
 - Stable browser session identity with a 15-second reconnect seat reservation; returning passengers recover their seat and host role.
 - Host-controlled shared journey start; all clients derive the moving scenery from the same server timestamp.
 - Customizable passenger appearance (skin tone, hair color/style and outfit color), validated by the server and retained across reconnects.
+- Stable server-assigned seats that are restored after reconnect, plus a shared wave gesture with first-person hand animation.
 - First-person look controls via pointer/touch drag, keyboard arrows and a view reset control.
 - Per-socket rate limits for room creation, joining and chat.
 - Production mode serves the built web client and Socket.IO API from one origin.
