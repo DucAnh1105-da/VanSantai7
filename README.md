@@ -12,6 +12,7 @@ A self-hostable social van room for up to **7 simultaneous participants total**,
 - Server-authoritative seven-seat admission limit and host handoff.
 - Real-time text chat and room-wide shared YouTube video selection/embed.
 - Host-controlled music permissions: the host can grant or revoke music selection rights for individual room members; the server enforces the permission.
+- Interactive cozy 3D van-room view with drag-to-rotate perspective, zoom/reset controls, and live participant seats.
 - Basic reconnect recovery by rejoining the last room.
 - Per-socket rate limits for room creation, joining and chat.
 - Production mode serves the built web client and Socket.IO API from one origin.
