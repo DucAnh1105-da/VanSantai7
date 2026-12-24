@@ -265,6 +265,16 @@ io.on("connection", (socket) => {
     callback?.({ ok: true, room: roomSnapshot(room) });
   });
 
+  socket.on("avatar:gesture", (payload: { gesture?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
+    if (!allowEvent(socket, "avatar:gesture", 5)) return callback?.({ ok: false, error: "Please wait before sending another gesture." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van before using gestures." });
+    if (payload.gesture !== "wave") return callback?.({ ok: false, error: "That gesture is not available." });
+    io.to(code!).emit("avatar:gesture", { participantId: socket.id, gesture: "wave", startedAt: Date.now() });
+    callback?.({ ok: true });
+  });
+
   socket.on("chat:send", (payload: { text?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
     if (!allowEvent(socket, "chat:send", 8)) return callback?.({ ok: false, error: "You are sending messages too quickly." });
     const code = socketRoom.get(socket.id);
