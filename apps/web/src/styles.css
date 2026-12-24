@@ -241,3 +241,237 @@
   .seat-picker { font-size: 7px; }
   .seat-picker select { min-width: 108px; padding: 8px 7px; font-size: 8px; }
 }
+
+
+/* Immersive first-person room: keep the cabin as the primary canvas. */
+.app-shell-room {
+  width: 100%;
+  max-width: none;
+  min-height: 100svh;
+  padding: 0;
+}
+.app-shell-room > .topbar { display: none; }
+.app-shell-room .room-layout {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 100svh;
+  padding: 0;
+}
+.app-shell-room .room-main {
+  position: relative;
+  min-height: 100svh;
+}
+.app-shell-room .room-heading {
+  position: absolute;
+  z-index: 12;
+  top: 20px;
+  left: 22px;
+  right: 22px;
+  align-items: flex-start;
+  margin: 0;
+  pointer-events: none;
+}
+.app-shell-room .room-heading > div:first-child { pointer-events: none; }
+.app-shell-room .room-heading .eyebrow {
+  display: inline-block;
+  margin: 0 0 7px;
+  padding: 7px 10px;
+  border: 1px solid #e6d5b72b;
+  border-radius: 20px;
+  background: #17231fb8;
+  color: #e9c99e;
+  backdrop-filter: blur(12px);
+}
+.app-shell-room .room-heading h1 {
+  color: #f6efdf;
+  font-size: clamp(22px, 2.4vw, 32px);
+  letter-spacing: -.6px;
+  text-shadow: 0 2px 18px #101a16;
+}
+.app-shell-room .room-subtitle { display: none; }
+.app-shell-room .room-heading-actions {
+  max-width: min(58vw, 700px);
+  pointer-events: auto;
+}
+.app-shell-room .room-heading-actions > * {
+  box-shadow: 0 5px 20px #09120e55;
+  backdrop-filter: blur(12px);
+}
+.app-shell-room .van3d-shell {
+  min-height: 100svh;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.app-shell-room .van3d-viewport {
+  height: 100svh;
+  min-height: 560px;
+  max-height: none;
+}
+.app-shell-room .van3d-caption { display: none; }
+.app-shell-room .gesture-notice {
+  position: absolute;
+  z-index: 14;
+  left: 22px;
+  bottom: 82px;
+  margin: 0;
+  box-shadow: 0 5px 20px #09120e55;
+}
+
+/* Chat is a quiet floating drawer, not a permanent sidebar. */
+.app-shell-room .chat-drawer {
+  position: fixed;
+  z-index: 30;
+  top: 104px;
+  right: 22px;
+  width: min(340px, calc(100vw - 36px));
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.chat-drawer > summary { list-style: none; }
+.chat-drawer > summary::-webkit-details-marker { display: none; }
+.chat-drawer:not([open]) .chat-head {
+  width: fit-content;
+  min-height: 42px;
+  margin-left: auto;
+  padding: 9px 13px;
+  border: 1px solid #e6d5b755;
+  border-radius: 24px;
+  background: #eee9dcf2;
+  box-shadow: 0 8px 28px #07100c55;
+  cursor: pointer;
+}
+.chat-drawer:not([open]) .chat-head .eyebrow { display: none; }
+.chat-drawer:not([open]) .chat-head h2 {
+  color: #304034;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+}
+.chat-drawer:not([open]) .member-count { margin-left: 8px; }
+.chat-drawer[open] {
+  display: flex;
+  flex-direction: column;
+  min-height: 430px;
+  max-height: min(76svh, 690px);
+  overflow: hidden;
+  border: 1px solid #d6c8aa;
+  border-radius: 14px;
+  background: #eee9dc;
+  box-shadow: 0 22px 70px #07100c99;
+}
+.chat-drawer[open] .chat-head {
+  flex: none;
+  cursor: pointer;
+}
+.chat-drawer[open] .chat-head h2 { color: #29382f; }
+.chat-drawer[open] .people-list { flex: none; }
+.chat-drawer[open] .messages { min-height: 110px; }
+.chat-drawer[open] .message-form { flex: none; }
+
+/* Secondary tools stay available in a compact bottom drawer. */
+.app-shell-room .journey-tools {
+  position: fixed;
+  z-index: 24;
+  left: 22px;
+  bottom: 20px;
+  display: block;
+  width: min(560px, calc(100vw - 44px));
+  margin: 0;
+}
+.journey-tools > summary { list-style: none; }
+.journey-tools > summary::-webkit-details-marker { display: none; }
+.journey-tools-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid #e6d5b755;
+  border-radius: 24px;
+  background: #17231fd9;
+  color: #f0e5d1;
+  box-shadow: 0 8px 28px #07100c66;
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .5px;
+}
+.journey-tools[open] .journey-tools-toggle { margin-bottom: 10px; }
+.journey-tools-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(160px, .75fr);
+  align-items: start;
+  gap: 10px;
+  max-height: min(55svh, 470px);
+  overflow: auto;
+  padding: 2px;
+  border-radius: 12px;
+  scrollbar-color: #75816f transparent;
+}
+.journey-tools-content .tool-card {
+  background: #202f29f2;
+  box-shadow: 0 12px 34px #07100c66;
+  backdrop-filter: blur(14px);
+}
+.journey-tools-content .invite-card { min-width: 0; }
+.app-shell-room .error { color: #f0b6a5; }
+
+@media (max-width: 700px) {
+  .app-shell-room .room-heading {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    gap: 8px;
+  }
+  .app-shell-room .room-heading h1 { font-size: 21px; }
+  .app-shell-room .room-heading .eyebrow {
+    max-width: 52vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 7px;
+    letter-spacing: 1px;
+  }
+  .app-shell-room .room-heading-actions {
+    max-width: 55vw;
+    gap: 5px;
+  }
+  .app-shell-room .room-heading-actions > * { font-size: 8px; padding: 8px; }
+  .app-shell-room .van3d-viewport {
+    height: 100svh;
+    min-height: 520px;
+  }
+  .app-shell-room .chat-drawer {
+    top: auto;
+    right: 12px;
+    bottom: 76px;
+    width: min(330px, calc(100vw - 24px));
+  }
+  .chat-drawer[open] {
+    min-height: 360px;
+    max-height: min(64svh, 560px);
+  }
+  .app-shell-room .journey-tools {
+    left: 12px;
+    bottom: 12px;
+    width: min(560px, calc(100vw - 24px));
+  }
+  .journey-tools-content {
+    grid-template-columns: 1fr;
+    max-height: 48svh;
+  }
+  .app-shell-room .gesture-notice { left: 12px; bottom: 65px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell-room *, .app-shell-room *::before, .app-shell-room *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}

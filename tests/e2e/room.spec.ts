@@ -41,6 +41,8 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(host.locator(".van3d-live")).toContainText("WAITING TO DEPART");
     await expect(host.locator(".van3d-look-hint")).toHaveText("DRAG TO LOOK AROUND");
     await expect(host.locator(".van3d-fallback")).toBeVisible();
+    await expect(host.locator(".chat-drawer")).toHaveJSProperty("open", false);
+    await expect(host.locator(".journey-tools")).toHaveJSProperty("open", false);
     const heading = await host.locator(".room-heading .eyebrow").innerText();
     const code = heading.split("·").at(-1)?.trim();
     expect(code).toMatch(/^[A-Z0-9]{6}$/);
@@ -61,6 +63,8 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(guest.locator(".van3d-live")).toContainText("MOONLIT FOREST ROAD");
     console.log("E2E: shared journey started");
 
+    await host.locator(".chat-drawer-toggle").click();
+    await guest.locator(".chat-drawer-toggle").click();
     await host.getByPlaceholder("Send a little something…").fill("Hello from the host");
     await host.getByRole("button", { name: "Send message" }).click();
     await expect(guest.getByText("Hello from the host")).toBeVisible();
@@ -69,6 +73,8 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(guest.locator(".gesture-notice")).toHaveText("Host waved hello");
     console.log("E2E: passenger gesture synchronized");
 
+    await host.locator(".journey-tools-toggle").click();
+    await guest.locator(".journey-tools-toggle").click();
     await expect(guest.locator(".video-form input")).toBeDisabled();
     await expect(guest.locator(".video-form button")).toBeDisabled();
     await host.locator(".music-person").filter({ hasText: "Guest" }).locator("input").click();
@@ -84,6 +90,8 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(host.locator(".room-heading")).toBeVisible();
     await expect(host.locator(".member-count")).toHaveText("2/7");
     await expect(host.locator(".van3d-live")).toContainText("MOONLIT FOREST ROAD");
+    await host.locator(".chat-drawer-toggle").click();
+    await host.locator(".journey-tools-toggle").click();
     await expect(host.locator(".music-permissions")).toBeVisible();
     console.log("E2E: host recovered after refresh");
     await expect(host.locator("iframe[title=\"Shared YouTube video\"]")).toHaveAttribute("src", /dQw4w9WgXcQ/);
