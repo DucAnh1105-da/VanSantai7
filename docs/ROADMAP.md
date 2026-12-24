@@ -8,19 +8,19 @@ Capacity is fixed at **7 simultaneous participants per room, including the room 
 - [x] Private room creation and six-character invite codes.
 - [x] Server-authoritative 7-person capacity check.
 - [x] Realtime room roster and text chat.
-- [x] Basic shared YouTube embed UI.
+- [x] Shared YouTube video selection and room-wide embed state.
 - [x] Verify clean install, typecheck, build, and automated tests in CI.
 
 ## M1 — Room correctness and reliability
 - [x] Add integration test for create/join/full-room and owner handoff.
-- [x] Enable Socket.IO heartbeat and basic client room rejoin after reconnect (session identity is not persisted).
-- [x] Add per-socket rate limits and basic input validation for room creation, joins and chat.\n- [ ] Add broader room lifecycle, reconnect-race and abuse tests.
+- [x] Enable Socket.IO heartbeat, persist the room code locally, and rejoin after refresh/reconnect (identity is not persisted).
+- [x] Add per-socket rate limits and basic input validation for room creation, joins and chat.\n- [x] Add browser E2E for seven seats, live chat and room recovery after refresh.\n- [ ] Add reconnect-race, mobile-browser and broader abuse tests.
 - [x] Add GitHub Actions CI for typecheck, integration tests, build and dependency audit.
 
 ## M2 — Persistence and deployment foundation
 - [ ] PostgreSQL persistence for profiles/preferences and moderation records.
 - [ ] Redis adapter for horizontal Socket.IO scaling and distributed room capacity.
-- [x] Add HTTP health/readiness endpoints, production static serving and a Render Blueprint.\n- [ ] Add Docker Compose, structured logs, backups and a production deployment runbook.
+- [x] Add HTTP health/readiness endpoints, production static serving and a Render Blueprint with one-click deploy entry point.\n- [ ] Add Docker Compose, structured logs, backups and a production deployment runbook.
 
 ## M3 — Voice and video
 - [ ] Integrate LiveKit for room voice/video.
@@ -47,4 +47,4 @@ Capacity is fixed at **7 simultaneous participants per room, including the room 
 - [ ] Production deployment, monitoring, backup and incident runbook.
 
 ## Current limitations
-The initial version is a development scaffold, not a production-ready public service. Voice/video, screen sharing, file uploads, persistent accounts, Redis-backed multi-instance capacity, and synchronized media playback are not implemented yet. The current in-memory room registry is single-process only.
+The current MVP supports room creation/joining, a seven-person cap, real-time text chat, shared YouTube video selection, and basic room recovery after refresh. Voice/video, screen sharing, file uploads, persistent accounts, Redis-backed multi-instance capacity, synchronized YouTube play/pause/seek, and a live production deployment are not complete. The in-memory room registry is single-process only.
