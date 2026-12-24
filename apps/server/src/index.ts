@@ -107,7 +107,7 @@ function leaveRoom(socket: Socket) {
     return;
   }
   if (room.ownerId === socket.id) {
-    const nextOwner = room.participants.values().next().value as Participant | undefined;
+    const nextOwner = [...room.participants.values()].find((person) => person.connected);
     if (nextOwner) {
       room.ownerId = nextOwner.id;
       nextOwner.isOwner = true;
@@ -166,7 +166,7 @@ io.on("connection", (socket) => {
     const code = createUniqueCode();
     const now = Date.now();
     const participant: Participant = {
-      id: socket.id, sessionId: cleanSessionId(payload.sessionId), name: cleanName(payload.name), color: palette[0], isOwner: true, joinedAt: now,
+      id: socket.id, sessionId: cleanSessionId(payload.sessionId), name: cleanName(payload.name), color: palette[0], isOwner: true, connected: true, joinedAt: now,
     };
     const room: Room = {
       code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(),
@@ -302,6 +302,9 @@ const cleanup = setInterval(() => {
     if (room.participants.size === 0 || now - room.updatedAt > ROOM_TTL_MS) {
       for (const participant of room.participants.values()) {
         socketRoom.delete(participant.id);
+        const timer = disconnectTimers.get(participant.sessionId);
+        if (timer) clearTimeout(timer);
+        disconnectTimers.delete(participant.sessionId);
         io.sockets.sockets.get(participant.id)?.leave(code);
       }
       rooms.delete(code);
