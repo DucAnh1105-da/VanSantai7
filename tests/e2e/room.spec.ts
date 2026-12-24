@@ -7,6 +7,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     const page = await browser.newPage();
     pages.push(page);
     // The server-flow E2E does not test GPU rendering; keep WebGL contexts out of CI.
+    await page.route(/fonts\\.(googleapis|gstatic)\\.com/, route => route.abort());
     await page.addInitScript(() => {
       const originalGetContext = HTMLCanvasElement.prototype.getContext;
       Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
