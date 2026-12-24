@@ -47,6 +47,7 @@ const socketRoom = new Map<string, string>();
 const palette = ["#F4A261", "#8ECAE6", "#B8C0FF", "#A7C957", "#F28482", "#CDB4DB", "#FFD166"];
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const disconnectTimerKey = (code: string, sessionId: string) => `${code}:${sessionId}`;
 
 function makeCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -95,9 +96,9 @@ function leaveRoom(socket: Socket) {
   if (!room) return;
   const departing = room.participants.get(socket.id);
   if (departing) {
-    const timer = disconnectTimers.get(departing.sessionId);
+    const timer = disconnectTimers.get(disconnectTimerKey(code, departing.sessionId));
     if (timer) clearTimeout(timer);
-    disconnectTimers.delete(departing.sessionId);
+    disconnectTimers.delete(disconnectTimerKey(code, departing.sessionId));
   }
   room.participants.delete(socket.id);
   room.musicControllerIds.delete(socket.id);
@@ -133,7 +134,7 @@ function markDisconnected(socket: Socket) {
   participant.connected = false;
   room.updatedAt = Date.now();
 
-  const existingTimer = disconnectTimers.get(participant.sessionId);
+  const existingTimer = disconnectTimers.get(disconnectTimerKey(code, participant.sessionId));
   if (existingTimer) clearTimeout(existingTimer);
   const timer = setTimeout(() => {
     const currentRoom = rooms.get(code);
@@ -141,7 +142,7 @@ function markDisconnected(socket: Socket) {
     if (!currentRoom || !stale || stale.connected) return;
     currentRoom.participants.delete(socket.id);
     currentRoom.musicControllerIds.delete(socket.id);
-    disconnectTimers.delete(stale.sessionId);
+    disconnectTimers.delete(disconnectTimerKey(code, stale.sessionId));
     if (currentRoom.ownerId === socket.id) {
       const nextOwner = [...currentRoom.participants.values()].find((person) => person.connected);
       if (nextOwner) {
@@ -158,7 +159,7 @@ function markDisconnected(socket: Socket) {
     else io.to(code).emit("room:state", roomSnapshot(currentRoom));
   }, 15_000);
   timer.unref();
-  disconnectTimers.set(participant.sessionId, timer);
+  disconnectTimers.set(disconnectTimerKey(code, participant.sessionId), timer);
   io.to(code).emit("room:state", roomSnapshot(room));
 }
 
@@ -196,9 +197,9 @@ io.on("connection", (socket) => {
     if (previousParticipant) {
       const wasOwner = room.ownerId === previousParticipant.id;
       const hadMusicPermission = room.musicControllerIds.delete(previousParticipant.id);
-      const timer = disconnectTimers.get(sessionId);
+      const timer = disconnectTimers.get(disconnectTimerKey(code, sessionId));
       if (timer) clearTimeout(timer);
-      disconnectTimers.delete(sessionId);
+      disconnectTimers.delete(disconnectTimerKey(code, sessionId));
       room.participants.delete(previousParticipant.id);
       socketRoom.delete(previousParticipant.id);
       const previousSocket = io.sockets.sockets.get(previousParticipant.id);
@@ -308,7 +309,7 @@ const cleanup = setInterval(() => {
         socketRoom.delete(participant.id);
         const timer = disconnectTimers.get(participant.sessionId);
         if (timer) clearTimeout(timer);
-        disconnectTimers.delete(participant.sessionId);
+        disconnectTimers.delete(disconnectTimerKey(code, participant.sessionId));
         io.sockets.sockets.get(participant.id)?.leave(code);
       }
       rooms.delete(code);
