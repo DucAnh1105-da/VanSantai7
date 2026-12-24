@@ -315,8 +315,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     for (let i = 0; i < 6; i++) {
       const cloud = new THREE.Group();
       const side = i % 2 === 0 ? -1 : 1;
-      const baseX = side * (10 + (i % 3) * 4);
-      cloud.position.set(baseX, 7.2 + (i % 3) * 1.1, -22 - (i % 3) * 7);
+      // Half sit beyond the windshield; half align with the side-window sightlines.
+      const forwardLayer = i < 3;
+      const baseX = forwardLayer ? -8 + i * 8 : side * 14;
+      const baseZ = forwardLayer ? -31 - (i % 3) * 5 : -5 + (i % 3) * 5;
+      cloud.position.set(baseX, 7.2 + (i % 3) * 1.1, baseZ);
       cloud.userData.baseX = baseX;
       cloud.userData.phase = i * 1.37;
       for (let puff = 0; puff < 3; puff++) {
