@@ -25,12 +25,28 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
+  const [journeyPhase, setJourneyPhase] = useState("WAITING TO DEPART");
   const participantKey = JSON.stringify(participants.map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => [id, seatIndex, name, color, avatar, isOwner, connected]));
   const resetRef = useRef<(() => void) | null>(null);
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
   journeyStartedAtRef.current = journeyStartedAt;
   const gesturesRef = useRef(gestures);
   gesturesRef.current = gestures;
+
+  useEffect(() => {
+    if (!journeyStartedAt) {
+      setJourneyPhase("WAITING TO DEPART");
+      return;
+    }
+    const updatePhase = () => {
+      const elapsed = Math.max(0, (Date.now() - journeyStartedAt) / 1000);
+      const nextPhase = elapsed % 100 >= 80 ? "LAKESIDE REST STOP" : "MOONLIT FOREST ROAD";
+      setJourneyPhase(current => current === nextPhase ? current : nextPhase);
+    };
+    updatePhase();
+    const timer = window.setInterval(updatePhase, 1000);
+    return () => window.clearInterval(timer);
+  }, [journeyStartedAt]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -220,6 +236,48 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       exterior.add(star);
     }
 
+    // Shared scenic pause: a quiet lakeside rest area appears on both sides of the van.
+    const restStop = new THREE.Group();
+    restStop.visible = false;
+    exterior.add(restStop);
+    const lakeMat = new THREE.MeshPhysicalMaterial({ color: "#385b55", roughness: 0.2, metalness: 0.08, transparent: true, opacity: 0.86 });
+    const tentMat = material("#9d8060");
+    const tentTrim = material("#d1b68d");
+    const lanternMat = new THREE.MeshBasicMaterial({ color: "#ffc98b" });
+    for (const side of [-1, 1]) {
+      const lake = new THREE.Mesh(new THREE.PlaneGeometry(18, 24), lakeMat);
+      lake.rotation.x = -Math.PI / 2;
+      lake.position.set(side * 13, -0.035, -24);
+      restStop.add(lake);
+      const shore = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 9), material("#8b795e"));
+      shore.position.set(side * 7.2, 0.0, -19);
+      restStop.add(shore);
+
+      const tent = new THREE.Mesh(new THREE.ConeGeometry(1.15, 1.75, 3), tentMat);
+      tent.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+      tent.position.set(side * 7.1, 0.86, -19.5);
+      restStop.add(tent);
+      addBox(restStop, 1.8, 0.08, 1.8, tentTrim, side * 7.1, 0.08, -19.5, false);
+
+      addBox(restStop, 1.55, 0.12, 0.38, darkWood, side * 5.7, 0.48, -14.4, false);
+      addBox(restStop, 0.12, 0.42, 0.12, woodLight, side * 5.15, 0.22, -14.4, false);
+      addBox(restStop, 0.12, 0.42, 0.12, woodLight, side * 6.25, 0.22, -14.4, false);
+
+      const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), lanternMat);
+      lantern.position.set(side * 6.6, 1.7, -15.8);
+      restStop.add(lantern);
+      const lanternGlow = new THREE.PointLight("#ffc98b", 16, 7);
+      lanternGlow.position.copy(lantern.position);
+      restStop.add(lanternGlow);
+
+      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.7, 6), new THREE.MeshBasicMaterial({ color: "#d87b45" }));
+      fire.position.set(side * 6.2, 0.36, -16.3);
+      restStop.add(fire);
+      const fireGlow = new THREE.PointLight("#f29a59", 18, 6);
+      fireGlow.position.set(side * 6.2, 0.7, -16.3);
+      restStop.add(fireGlow);
+    }
+
     // Lightweight stylized seated avatars. The local avatar is represented from first-person.
     const createNameTag = (name: string, color: string) => {
       const canvas = document.createElement("canvas");
@@ -393,16 +451,27 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     renderer.setAnimationLoop((time) => {
       const startedAt = journeyStartedAtRef.current;
       if (startedAt) {
-        // All clients derive scenery position from the same server timestamp.
+        // All clients derive route phase and scenery offset from the same server timestamp.
         const elapsed = Math.max(0, (Date.now() - startedAt) / 1000);
+        const cycleTime = elapsed % 100;
+        const completedCycles = Math.floor(elapsed / 100);
+        const totalDrivingTime = completedCycles * 80 + Math.min(cycleTime, 80);
+        const driving = cycleTime < 80;
+        restStop.visible = !driving;
         for (const tree of treeGroups) {
           const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
-          tree.position.z = ((baseZ + elapsed * 2.2 + 31) % 39 + 39) % 39 - 31;
+          tree.position.z = ((baseZ + totalDrivingTime * 2.2 + 31) % 39 + 39) % 39 - 31;
         }
         for (const mark of roadMarks) {
           const baseZ = Number(mark.userData.baseZ ?? mark.position.z);
-          mark.position.z = ((baseZ + elapsed * 8 + 63) % 60 + 60) % 60 - 63;
+          mark.position.z = ((baseZ + totalDrivingTime * 8 + 63) % 60 + 60) % 60 - 63;
         }
+        camera.position.x = mySeat.x + (driving ? Math.sin(elapsed * 1.25) * 0.012 : 0);
+        camera.position.y = 1.48 + (driving ? Math.sin(elapsed * 2.1) * 0.007 : 0);
+        camera.position.z = mySeat.z + (driving ? Math.cos(elapsed * 1.05) * 0.008 : 0);
+      } else {
+        restStop.visible = false;
+        camera.position.set(mySeat.x, 1.48, mySeat.z);
       }
       const now = Date.now();
       avatarGroups.forEach(({ id, group, wavingArm }, index) => {
@@ -464,7 +533,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         )}
         <div className="van3d-vignette" aria-hidden="true" />
         <div className="van3d-hud">
-          <span className="van3d-live"><i /> {journeyStartedAt ? "ON THE ROAD" : "WAITING TO DEPART"}</span>
+          <span className={`van3d-live ${journeyPhase === "LAKESIDE REST STOP" ? "resting" : ""}`}><i /> {journeyPhase}</span>
           <span>{count}/{capacity} TRAVELERS</span>
         </div>
         <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK AROUND"}</div>
