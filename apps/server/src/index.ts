@@ -40,7 +40,7 @@ const io = new Server(httpServer, {
 
 type Participant = { id: string; name: string; color: string; isOwner: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
-type Room = { code: string; ownerId: string; participants: Map<string, Participant>; messages: ChatMessage[]; createdAt: number; updatedAt: number };
+type Room = { code: string; ownerId: string; participants: Map<string, Participant>; messages: ChatMessage[]; videoId?: string; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
@@ -65,7 +65,7 @@ function roomSnapshot(room: Room) {
   return {
     code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
     participants: [...room.participants.values()].map(({ id, name, color, isOwner }) => ({ id, name, color, isOwner })),
-    messages: room.messages.slice(-60),
+    messages: room.messages.slice(-60), videoId: room.videoId,
   };
 }
 function allowEvent(socket: Socket, event: string, limit: number, windowMs = 10_000): boolean {
@@ -175,6 +175,8 @@ io.on("connection", (socket) => {
     const videoId = String(payload.videoId ?? "");
     if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a room before sharing a video." });
     if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return callback?.({ ok: false, error: "Invalid YouTube video ID." });
+    room.videoId = videoId;
+    room.updatedAt = Date.now();
     io.to(code!).emit("video:state", { videoId });
     callback?.({ ok: true });
   });
