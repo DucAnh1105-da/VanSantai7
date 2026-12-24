@@ -53,6 +53,11 @@ A light rain event fades in during the mountain pass (route time 112–120 s), r
 
 ## Interface principles
 
+- Visual language: warm editorial typography, deep forest-green surroundings, parchment surfaces and restrained amber accents; avoid neon, dense HUD elements and dashboard-like chrome.
+- Landing page: spacious scenic introduction paired with a focused boarding card; avatar customization remains visible but visually secondary to the name and boarding actions.
+- Controls: consistent rounded surfaces, readable labels, visible keyboard focus, comfortable hit targets and clear disabled states.
+- Room overlays: translucent forest-glass controls with the cabin remaining the dominant canvas; chat and trip tools use distinct, compact drawers.
+- Responsive behavior: preserve hierarchy on narrow screens, prevent controls from colliding with the camera view and keep drawers reachable by touch.
 - The 3D cabin fills the room view.
 - Room metadata and host actions float above the scene.
 - Chat opens as a compact floating drawer instead of occupying a permanent sidebar.
