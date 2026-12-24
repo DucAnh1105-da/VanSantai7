@@ -168,6 +168,17 @@ io.on("connection", (socket) => {
     callback?.({ ok: true });
   });
 
+  socket.on("video:share", (payload: { videoId?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
+    if (!allowEvent(socket, "video:share", 3)) return callback?.({ ok: false, error: "Please wait before sharing another video." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    const videoId = String(payload.videoId ?? "");
+    if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a room before sharing a video." });
+    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return callback?.({ ok: false, error: "Invalid YouTube video ID." });
+    io.to(code!).emit("video:state", { videoId });
+    callback?.({ ok: true });
+  });
+
   socket.on("room:leave", () => leaveRoom(socket));
   socket.on("disconnect", () => {
     leaveRoom(socket);
