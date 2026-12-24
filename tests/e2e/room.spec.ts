@@ -4,6 +4,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
   test.setTimeout(90_000);
   const pages = [];
   const openPage = async () => {
+    console.log("E2E: opening browser page");
     const page = await browser.newPage();
     pages.push(page);
     // The server-flow E2E does not test GPU rendering; keep WebGL contexts out of CI.
@@ -20,6 +21,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.locator(".status")).toContainText("Connected");
+    console.log("E2E: browser connected");
     return page;
   };
 
@@ -27,6 +29,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     const host = await openPage();
     await host.getByLabel("Your name").fill("Host");
     await host.getByRole("button", { name: /Create a private van/ }).click();
+    console.log("E2E: host created room");
     await expect(host.locator(".room-heading")).toBeVisible();
     await expect(host.locator(".van3d-shell")).toBeVisible();
     await expect(host.locator(".van3d-look-hint")).toHaveText("DRAG TO LOOK AROUND");
@@ -34,6 +37,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     const heading = await host.locator(".room-heading .eyebrow").innerText();
     const code = heading.split("·").at(-1)?.trim();
     expect(code).toMatch(/^[A-Z0-9]{6}$/);
+    console.log("E2E: first-person room UI loaded");
 
     const guest = await openPage();
     await guest.getByLabel("Your name").fill("Guest");
@@ -41,14 +45,17 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await guest.getByRole("button", { name: "Join", exact: true }).click();
     await expect(host.locator(".member-count")).toHaveText("2/7");
     await expect(guest.locator(".van3d-shell")).toBeVisible();
+    console.log("E2E: guest joined");
 
     await host.getByRole("button", { name: /Start journey/ }).click();
     await expect(host.locator(".van3d-live")).toContainText("ON THE ROAD");
     await expect(guest.locator(".van3d-live")).toContainText("ON THE ROAD");
+    console.log("E2E: shared journey started");
 
     await host.getByPlaceholder("Send a little something…").fill("Hello from the host");
     await host.getByRole("button", { name: "Send message" }).click();
     await expect(guest.getByText("Hello from the host")).toBeVisible();
+    console.log("E2E: chat delivered");
 
     await guest.locator(".video-form input").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
     await expect(guest.locator(".video-form button")).toBeDisabled();
