@@ -4,7 +4,7 @@ import { io, Socket } from "socket.io-client";
 import VanScene3D from "./VanScene3D";
 import CharacterPreview3D, { type AvatarAppearance } from "./CharacterPreview3D";
 
-type Person = { id: string; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
+type Person = { id: string; seatIndex?: number; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string; journeyStartedAt?: number };
 type Ack = { ok: boolean; error?: string; room?: RoomState; participantIds?: string[] };
