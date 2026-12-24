@@ -265,6 +265,24 @@ io.on("connection", (socket) => {
     callback?.({ ok: true, room: roomSnapshot(room) });
   });
 
+  socket.on("seat:change", (payload: { seatIndex?: number } = {}, callback?: Ack) => {
+    if (!allowEvent(socket, "seat:change", 5)) return fail(callback, "Please wait before changing seats again.");
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    const participant = room?.participants.get(socket.id);
+    if (!room || !participant) return fail(callback, "Join a van before changing seats.");
+    const seatIndex = payload.seatIndex;
+    if (!Number.isInteger(seatIndex) || seatIndex! < 0 || seatIndex! >= MAX_PARTICIPANTS) {
+      return fail(callback, "Choose a valid seat.");
+    }
+    const occupant = [...room.participants.values()].find((person) => person.seatIndex === seatIndex && person.id !== socket.id);
+    if (occupant) return fail(callback, "That seat is already occupied.");
+    participant.seatIndex = seatIndex!;
+    room.updatedAt = Date.now();
+    io.to(code!).emit("room:state", roomSnapshot(room));
+    callback?.({ ok: true, room: roomSnapshot(room) });
+  });
+
   socket.on("avatar:gesture", (payload: { gesture?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
     if (!allowEvent(socket, "avatar:gesture", 5)) return callback?.({ ok: false, error: "Please wait before sending another gesture." });
     const code = socketRoom.get(socket.id);
