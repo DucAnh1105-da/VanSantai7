@@ -36,8 +36,7 @@ test("create a seven-seat room, chat in real time and reject the eighth particip
 
     await guests[0]!.locator(".video-form input").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
     await expect(guests[0]!.locator(".video-form button")).toBeDisabled();
-    await host.getByText("Guest 1", { exact: true }).last().click();
-    await host.locator(".music-person input").first().check();
+    await host.locator(".music-person").filter({ hasText: "Guest 1" }).locator("input").check();
     await expect(guests[0]!.locator(".video-form button")).toBeEnabled();
     await guests[0]!.locator(".video-form input").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
     await host.getByRole("button", { name: "Share", exact: true }).click();
