@@ -40,7 +40,7 @@ const io = new Server(httpServer, {
 
 type Participant = { id: string; name: string; color: string; isOwner: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
-type Room = { code: string; ownerId: string; participants: Map<string, Participant>; messages: ChatMessage[]; videoId?: string; createdAt: number; updatedAt: number };
+type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
@@ -65,6 +65,7 @@ function roomSnapshot(room: Room) {
   return {
     code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
     participants: [...room.participants.values()].map(({ id, name, color, isOwner }) => ({ id, name, color, isOwner })),
+    musicControllerIds: [...room.musicControllerIds],
     messages: room.messages.slice(-60), videoId: room.videoId,
   };
 }
@@ -88,6 +89,7 @@ function leaveRoom(socket: Socket) {
   socket.leave(code);
   if (!room) return;
   room.participants.delete(socket.id);
+  room.musicControllerIds.delete(socket.id);
   room.updatedAt = Date.now();
   if (room.participants.size === 0) {
     rooms.delete(code);
@@ -98,6 +100,7 @@ function leaveRoom(socket: Socket) {
     if (nextOwner) {
       room.ownerId = nextOwner.id;
       nextOwner.isOwner = true;
+      room.musicControllerIds.add(nextOwner.id);
       io.to(code).emit("room:host-changed", { participantId: nextOwner.id });
     }
   }
@@ -117,7 +120,7 @@ io.on("connection", (socket) => {
       id: socket.id, name: cleanName(payload.name), color: palette[0], isOwner: true, joinedAt: now,
     };
     const room: Room = {
-      code, ownerId: socket.id, participants: new Map([[socket.id, participant]]),
+      code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(),
       messages: [], createdAt: now, updatedAt: now,
     };
     rooms.set(code, room);
@@ -168,12 +171,30 @@ io.on("connection", (socket) => {
     callback?.({ ok: true });
   });
 
+  socket.on("music:permissions", (payload: { participantIds?: unknown } = {}, callback?: (result: { ok: boolean; error?: string; participantIds?: string[] }) => void) => {
+    if (!allowEvent(socket, "music:permissions", 10)) return callback?.({ ok: false, error: "Please wait before changing music permissions." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || room.ownerId !== socket.id) return callback?.({ ok: false, error: "Only the host can assign music controls." });
+    if (!Array.isArray(payload.participantIds)) return callback?.({ ok: false, error: "Invalid music permission list." });
+    const requested = [...new Set(payload.participantIds.filter((id): id is string => typeof id === "string"))];
+    if (requested.length > MAX_PARTICIPANTS - 1 || requested.some(id => !room.participants.has(id) || id === room.ownerId)) {
+      return callback?.({ ok: false, error: "Choose only current members of this room." });
+    }
+    room.musicControllerIds = new Set(requested);
+    room.updatedAt = Date.now();
+    const participantIds = [...room.musicControllerIds];
+    io.to(code!).emit("room:state", roomSnapshot(room));
+    callback?.({ ok: true, participantIds });
+  });
+
   socket.on("video:share", (payload: { videoId?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
     if (!allowEvent(socket, "video:share", 3)) return callback?.({ ok: false, error: "Please wait before sharing another video." });
     const code = socketRoom.get(socket.id);
     const room = code ? rooms.get(code) : undefined;
     const videoId = String(payload.videoId ?? "");
     if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a room before sharing a video." });
+    if (room.ownerId !== socket.id && !room.musicControllerIds.has(socket.id)) return callback?.({ ok: false, error: "Only the host or a person chosen by the host can play music." });
     if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return callback?.({ ok: false, error: "Invalid YouTube video ID." });
     room.videoId = videoId;
     room.updatedAt = Date.now();
