@@ -2,39 +2,83 @@ import "dotenv/config";
 import cors from "cors";
 import express from "express";
 import { createServer } from "node:http";
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { Server, Socket } from "socket.io";
 
 const PORT = Number(process.env.PORT ?? 3001);
-const WEB_ORIGIN = process.env.WEB_ORIGIN ?? "http://localhost:5173";
 const MAX_PARTICIPANTS = 7;
 const ROOM_TTL_MS = 30 * 60 * 1000;
+const MAX_NAME_LENGTH = 24;
+const MAX_MESSAGE_LENGTH = 500;
+const WEB_DIST = resolve(process.cwd(), "apps/web/dist");
+const configuredOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:5173")
+  .split(",").map((origin) => origin.trim()).filter(Boolean);
+const isAllowedOrigin = (origin?: string) =>
+  !origin || configuredOrigins.includes("*") || configuredOrigins.includes(origin);
+
 const app = express();
-app.use(cors({ origin: WEB_ORIGIN }));
-app.get("/health", (_req, res) => res.json({ ok: true, service: "van-santai-server", maxParticipants: MAX_PARTICIPANTS }));
+app.disable("x-powered-by");
+app.use(cors({ origin: (origin, callback) => callback(null, isAllowedOrigin(origin)) }));
+app.get("/health", (_req, res) => res.json({
+  ok: true, service: "van-santai-server", maxParticipants: MAX_PARTICIPANTS,
+}));
+app.get("/ready", (_req, res) => res.json({ ready: true }));
+if (existsSync(WEB_DIST)) {
+  app.use(express.static(WEB_DIST, { index: false, maxAge: "1h" }));
+  app.get("*", (_req, res) => res.sendFile(resolve(WEB_DIST, "index.html")));
+}
+
 const httpServer = createServer(app);
-const io = new Server(httpServer, { cors: { origin: WEB_ORIGIN, methods: ["GET", "POST"] } });
+const io = new Server(httpServer, {
+  cors: { origin: (origin, callback) => callback(null, isAllowedOrigin(origin)), methods: ["GET", "POST"] },
+  pingInterval: 25_000,
+  pingTimeout: 20_000,
+  maxHttpBufferSize: 1e6,
+});
 
 type Participant = { id: string; name: string; color: string; isOwner: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type Room = { code: string; ownerId: string; participants: Map<string, Participant>; messages: ChatMessage[]; createdAt: number; updatedAt: number };
+type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
 const palette = ["#F4A261", "#8ECAE6", "#B8C0FF", "#A7C957", "#F28482", "#CDB4DB", "#FFD166"];
+const rateBuckets = new Map<string, { startedAt: number; count: number }>();
 
 function makeCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join("");
 }
 function createUniqueCode(): string {
-  let code = makeCode();
-  while (rooms.has(code)) code = makeCode();
-  return code;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const code = makeCode();
+    if (!rooms.has(code)) return code;
+  }
+  throw new Error("Could not allocate a unique room code");
+}
+function cleanName(value: unknown): string {
+  return String(value ?? "Guest").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_NAME_LENGTH) || "Guest";
 }
 function roomSnapshot(room: Room) {
-  return { code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
+  return {
+    code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
     participants: [...room.participants.values()].map(({ id, name, color, isOwner }) => ({ id, name, color, isOwner })),
-    messages: room.messages.slice(-60) };
+    messages: room.messages.slice(-60),
+  };
+}
+function allowEvent(socket: Socket, event: string, limit: number, windowMs = 10_000): boolean {
+  const key = `${socket.id}:${event}`;
+  const now = Date.now();
+  const bucket = rateBuckets.get(key);
+  if (!bucket || now - bucket.startedAt >= windowMs) {
+    rateBuckets.set(key, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (bucket.count >= limit) return false;
+  bucket.count++;
+  return true;
 }
 function leaveRoom(socket: Socket) {
   const code = socketRoom.get(socket.id);
@@ -45,57 +89,115 @@ function leaveRoom(socket: Socket) {
   if (!room) return;
   room.participants.delete(socket.id);
   room.updatedAt = Date.now();
-  if (room.participants.size === 0) rooms.delete(code);
-  else {
-    if (room.ownerId === socket.id) {
-      const nextOwner = room.participants.values().next().value as Participant | undefined;
-      if (nextOwner) { room.ownerId = nextOwner.id; nextOwner.isOwner = true; }
-    }
-    io.to(code).emit("room:state", roomSnapshot(room));
+  if (room.participants.size === 0) {
+    rooms.delete(code);
+    return;
   }
+  if (room.ownerId === socket.id) {
+    const nextOwner = room.participants.values().next().value as Participant | undefined;
+    if (nextOwner) {
+      room.ownerId = nextOwner.id;
+      nextOwner.isOwner = true;
+      io.to(code).emit("room:host-changed", { participantId: nextOwner.id });
+    }
+  }
+  io.to(code).emit("room:state", roomSnapshot(room));
 }
+function fail(callback: Ack | undefined, error: string) {
+  callback?.({ ok: false, error });
+}
+
 io.on("connection", (socket) => {
-  socket.on("room:create", (payload: { name?: string }, callback?: (result: unknown) => void) => {
+  socket.on("room:create", (payload: { name?: string } = {}, callback?: Ack) => {
+    if (!allowEvent(socket, "room:create", 5)) return fail(callback, "Please wait before creating another room.");
     leaveRoom(socket);
     const code = createUniqueCode();
-    const name = String(payload?.name ?? "Guest").trim().slice(0, 24) || "Guest";
-    const participant: Participant = { id: socket.id, name, color: palette[0], isOwner: true, joinedAt: Date.now() };
-    const room: Room = { code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), messages: [], createdAt: Date.now(), updatedAt: Date.now() };
-    rooms.set(code, room); socketRoom.set(socket.id, code); socket.join(code);
+    const now = Date.now();
+    const participant: Participant = {
+      id: socket.id, name: cleanName(payload.name), color: palette[0], isOwner: true, joinedAt: now,
+    };
+    const room: Room = {
+      code, ownerId: socket.id, participants: new Map([[socket.id, participant]]),
+      messages: [], createdAt: now, updatedAt: now,
+    };
+    rooms.set(code, room);
+    socketRoom.set(socket.id, code);
+    socket.join(code);
     callback?.({ ok: true, room: roomSnapshot(room) });
   });
 
-  socket.on("room:join", (payload: { code?: string; name?: string }, callback?: (result: unknown) => void) => {
-    leaveRoom(socket);
-    const code = String(payload?.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+  socket.on("room:join", (payload: { code?: string; name?: string } = {}, callback?: Ack) => {
+    if (!allowEvent(socket, "room:join", 10)) return fail(callback, "Too many join attempts. Please wait.");
+    const code = String(payload.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
     const room = rooms.get(code);
-    if (!room) { callback?.({ ok: false, error: "Room not found. Check the code and try again." }); return; }
-    if (room.participants.size >= MAX_PARTICIPANTS) { callback?.({ ok: false, error: "This van is full (7/7)." }); return; }
-    const name = String(payload?.name ?? "Guest").trim().slice(0, 24) || "Guest";
-    const color = palette[room.participants.size % palette.length];
-    room.participants.set(socket.id, { id: socket.id, name, color, isOwner: false, joinedAt: Date.now() });
-    room.updatedAt = Date.now(); socketRoom.set(socket.id, code); socket.join(code);
-    io.to(code).emit("room:state", roomSnapshot(room));
-    callback?.({ ok: true, room: roomSnapshot(room) });
+    if (!room) return fail(callback, "Room not found. Check the code and try again.");
+    if (room.participants.size >= MAX_PARTICIPANTS && !room.participants.has(socket.id)) {
+      return fail(callback, "This van is full (7/7).");
+    }
+    leaveRoom(socket);
+    const target = rooms.get(code);
+    if (!target) return fail(callback, "Room is no longer available. Please try again.");
+    if (target.participants.size >= MAX_PARTICIPANTS) return fail(callback, "This van is full (7/7).");
+    const participant: Participant = {
+      id: socket.id, name: cleanName(payload.name),
+      color: palette[target.participants.size % palette.length], isOwner: false, joinedAt: Date.now(),
+    };
+    target.participants.set(socket.id, participant);
+    target.updatedAt = Date.now();
+    socketRoom.set(socket.id, code);
+    socket.join(code);
+    io.to(code).emit("room:state", roomSnapshot(target));
+    callback?.({ ok: true, room: roomSnapshot(target) });
   });
 
-  socket.on("chat:send", (payload: { text?: string }, callback?: (result: unknown) => void) => {
-    const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
+  socket.on("chat:send", (payload: { text?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
+    if (!allowEvent(socket, "chat:send", 8)) return callback?.({ ok: false, error: "You are sending messages too quickly." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
     const participant = room?.participants.get(socket.id);
-    const text = String(payload?.text ?? "").trim().slice(0, 500);
-    if (!room || !participant) { callback?.({ ok: false, error: "Join a room before chatting." }); return; }
-    if (!text) { callback?.({ ok: false, error: "Message cannot be empty." }); return; }
-    const message: ChatMessage = { id: crypto.randomUUID(), participantId: socket.id, name: participant.name, text, sentAt: Date.now() };
-    room.messages.push(message); if (room.messages.length > 100) room.messages.shift();
-    room.updatedAt = Date.now(); io.to(code!).emit("chat:message", message); callback?.({ ok: true });
+    const text = String(payload.text ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim().slice(0, MAX_MESSAGE_LENGTH);
+    if (!room || !participant) return callback?.({ ok: false, error: "Join a room before chatting." });
+    if (!text) return callback?.({ ok: false, error: "Message cannot be empty." });
+    const message: ChatMessage = {
+      id: randomUUID(), participantId: socket.id, name: participant.name, text, sentAt: Date.now(),
+    };
+    room.messages.push(message);
+    if (room.messages.length > 100) room.messages.shift();
+    room.updatedAt = Date.now();
+    io.to(code!).emit("chat:message", message);
+    callback?.({ ok: true });
   });
 
   socket.on("room:leave", () => leaveRoom(socket));
-  socket.on("disconnect", () => leaveRoom(socket));
+  socket.on("disconnect", () => {
+    leaveRoom(socket);
+    for (const key of rateBuckets.keys()) if (key.startsWith(`${socket.id}:`)) rateBuckets.delete(key);
+  });
 });
-setInterval(() => {
+
+const cleanup = setInterval(() => {
   const now = Date.now();
-  for (const [code, room] of rooms) if (room.participants.size === 0 || now - room.updatedAt > ROOM_TTL_MS) rooms.delete(code);
-}, 60_000).unref();
+  for (const [code, room] of rooms) {
+    if (room.participants.size === 0 || now - room.updatedAt > ROOM_TTL_MS) {
+      for (const participant of room.participants.values()) {
+        socketRoom.delete(participant.id);
+        io.sockets.sockets.get(participant.id)?.leave(code);
+      }
+      rooms.delete(code);
+      io.to(code).emit("room:expired", { code });
+    }
+  }
+  for (const [key, bucket] of rateBuckets) if (now - bucket.startedAt > 60_000) rateBuckets.delete(key);
+}, 60_000);
+cleanup.unref();
+
+const shutdown = () => {
+  clearInterval(cleanup);
+  io.close();
+  httpServer.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 10_000).unref();
+};
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);
 
 httpServer.listen(PORT, () => console.log(`Van Santai 7 server listening on :${PORT}`));
