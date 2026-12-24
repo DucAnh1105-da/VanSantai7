@@ -34,9 +34,14 @@ test("create a seven-seat room, chat in real time and reject the eighth particip
     await host.getByRole("button", { name: "Send message" }).click();
     await expect(guests[0]!.getByText("Hello from the host")).toBeVisible();
 
+    await host.locator(".video-form input").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    await host.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(guests[0]!.locator("iframe[title=\"Shared YouTube video\"]")).toHaveAttribute("src", /dQw4w9WgXcQ/);
+
     await host.reload();
     await expect(host.locator(".room-heading")).toBeVisible();
     await expect(host.locator(".member-count")).toHaveText("7/7");
+    await expect(host.locator("iframe[title=\"Shared YouTube video\"]")).toHaveAttribute("src", /dQw4w9WgXcQ/);
     await host.getByPlaceholder("Send a little something…").fill("Back after refresh");
     await host.getByRole("button", { name: "Send message" }).click();
     await expect(guests[0]!.getByText("Back after refresh")).toBeVisible();
