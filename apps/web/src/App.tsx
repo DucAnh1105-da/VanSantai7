@@ -6,6 +6,7 @@ import CharacterPreview3D, { type AvatarAppearance } from "./CharacterPreview3D"
 
 type Person = { id: string; seatIndex?: number; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
+type GestureEvent = { gesture: "wave"; startedAt: number };
 type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string; journeyStartedAt?: number };
 type Ack = { ok: boolean; error?: string; room?: RoomState; participantIds?: string[] };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:3001` : window.location.origin);
@@ -62,6 +63,8 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [youtube, setYoutube] = useState("");
   const [videoId, setVideoId] = useState("");
+  const [gestures, setGestures] = useState<Record<string, GestureEvent>>({});
+  const [gestureNotice, setGestureNotice] = useState("");
 
   useEffect(() => {
     socket.on("connect", () => {
@@ -97,6 +100,11 @@ export default function App() {
     });
     socket.on("chat:message", (message: Message) => setMessages((current) => [...current.slice(-59), message]));
     socket.on("video:state", ({ videoId }: { videoId: string }) => setVideoId(videoId));
+    socket.on("avatar:gesture", (event: { participantId: string; gesture: "wave"; startedAt: number }) => {
+      setGestures(current => ({ ...current, [event.participantId]: { gesture: event.gesture, startedAt: event.startedAt } }));
+      const person = roomRef.current?.participants.find(item => item.id === event.participantId);
+      setGestureNotice(`${person?.name ?? "A passenger"} waved hello`);
+    });
     socket.connect();
     return () => { socket.removeAllListeners(); socket.disconnect(); };
   }, [socket]);
@@ -173,6 +181,12 @@ export default function App() {
       else setError("");
     });
   }
+  function waveHello() {
+    socket.emit("avatar:gesture", { gesture: "wave" }, (result: Ack) => {
+      if (!result.ok) setError(result.error ?? "Could not send the gesture.");
+      else setError("");
+    });
+  }
   const shareUrl = room ? `${window.location.origin}/?room=${room.code}` : "";
   const isHost = Boolean(room?.participants.some(person => person.id === socket.id && person.isOwner));
   const canControlMusic = Boolean(room && (isHost || (room.musicControllerIds ?? []).includes(socket.id ?? "")));
@@ -206,8 +220,9 @@ export default function App() {
       <div className="landing-art" aria-hidden="true"><div className="moon"/> <div className="hill hill-back"/><div className="hill hill-front"/><div className="van"><div className="van-window"/><div className="van-body"/><div className="wheel wheel-one"/><div className="wheel wheel-two"/><div className="van-light"/></div><span className="spark spark-one">✦</span><span className="spark spark-two">✧</span></div>
       <footer>MADE FOR THE MOMENTS IN BETWEEN <span>✳</span></footer>
     </section> : <section className="room-layout">
-      <div className="room-main"><div className="room-heading"><div><p className="eyebrow">YOUR SHARED JOURNEY · {room.code}</p><h1>You’re on the road.</h1><p className="room-subtitle">Look around, find your friends, and enjoy the ride.</p></div><div className="room-heading-actions">{!room.journeyStartedAt && isHost ? <button className="start-journey" onClick={startJourney}>Start journey <span>↗</span></button> : <span className="journey-status">{room.journeyStartedAt ? "Journey underway" : "Waiting for host"}</span>}<button className="leave" onClick={leaveRoom}>Leave journey ↗</button></div></div>
-        <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} currentParticipantId={socket.id ?? ""} journeyStartedAt={room.journeyStartedAt ?? null} />
+      <div className="room-main"><div className="room-heading"><div><p className="eyebrow">YOUR SHARED JOURNEY · {room.code}</p><h1>You’re on the road.</h1><p className="room-subtitle">Look around, find your friends, and enjoy the ride.</p></div><div className="room-heading-actions">{!room.journeyStartedAt && isHost ? <button className="start-journey" onClick={startJourney}>Start journey <span>↗</span></button> : <span className="journey-status">{room.journeyStartedAt ? "Journey underway" : "Waiting for host"}</span>}<button className="wave-hello" onClick={waveHello}>Wave hello <span>✋</span></button><button className="leave" onClick={leaveRoom}>Leave journey ↗</button></div></div>
+        <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} currentParticipantId={socket.id ?? ""} journeyStartedAt={room.journeyStartedAt ?? null} gestures={gestures} />
+        {gestureNotice && <div className="gesture-notice" role="status">{gestureNotice}</div>}
 
         <div className="room-tools"><section className="tool-card"><div className="tool-title"><span>♫</span><div><b>Watch together</b><small>Share a YouTube video</small></div></div><form className="video-form" onSubmit={shareVideo}><input value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste a YouTube link" disabled={!canControlMusic}/><button className="secondary" disabled={!canControlMusic}>Share</button></form>{videoId && <div className="video-frame"><iframe src={`https://www.youtube-nocookie.com/embed/${videoId}`} title="Shared YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>}
           {!canControlMusic && <p className="music-note">Only the host and people chosen by the host can change the music.</p>}
