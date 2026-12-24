@@ -69,3 +69,121 @@
   .room-heading-actions { gap: 6px; align-items: flex-end; flex-direction: column; }
   .start-journey, .leave { font-size: 9px; padding: 9px 10px; }
 }
+
+
+.avatar-customizer {
+  margin: 3px 0 2px;
+  padding: 12px;
+  border: 1px solid #8d9c7a35;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #f3eee2, #e6e1d3);
+}
+.avatar-customizer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+.avatar-customizer-heading b {
+  display: block;
+  color: #344238;
+  font-size: 11px;
+}
+.avatar-customizer-heading small {
+  display: block;
+  margin-top: 3px;
+  color: #8a907f;
+  font-size: 9px;
+}
+.avatar-customizer-heading > span {
+  color: #8d785d;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+}
+.character-preview {
+  position: relative;
+  width: 100%;
+  height: 145px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: radial-gradient(ellipse at 50% 75%, #d5c5a8, #e6e0d1 62%, #ebe6da);
+}
+.character-preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.character-preview-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.preview-head {
+  position: absolute;
+  top: 27px;
+  left: calc(50% - 21px);
+  width: 42px;
+  height: 46px;
+  border-radius: 48% 48% 45% 45%;
+  z-index: 2;
+}
+.preview-hair {
+  position: absolute;
+  top: 20px;
+  left: calc(50% - 23px);
+  width: 46px;
+  height: 28px;
+  border-radius: 50% 50% 30% 30%;
+  z-index: 3;
+}
+.preview-body {
+  position: absolute;
+  top: 71px;
+  left: calc(50% - 29px);
+  width: 58px;
+  height: 58px;
+  border-radius: 24px 24px 12px 12px;
+}
+.preview-feet {
+  position: absolute;
+  top: 126px;
+  left: calc(50% - 24px);
+  width: 48px;
+  height: 8px;
+  border-radius: 8px;
+  background: #382f2a;
+}
+.avatar-selects {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 9px;
+}
+.avatar-selects label {
+  display: grid;
+  gap: 4px;
+  color: #727a6d;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+}
+.avatar-selects select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 7px;
+  border: 1px solid #c9c8b8;
+  border-radius: 7px;
+  outline: none;
+  background: #f8f5ec;
+  color: #39483c;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.avatar-selects select:focus { border-color: #8c9b7c; box-shadow: 0 0 0 2px #8c9b7c22; }
