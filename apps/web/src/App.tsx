@@ -53,6 +53,7 @@ export default function App() {
       setMessages(state.messages);
     });
     socket.on("chat:message", (message: Message) => setMessages((current) => [...current.slice(-59), message]));
+    socket.on("video:state", ({ videoId }: { videoId: string }) => setVideoId(videoId));
     socket.connect();
     return () => { socket.removeAllListeners(); socket.disconnect(); };
   }, [socket]);
@@ -91,8 +92,12 @@ export default function App() {
   function shareVideo(event: FormEvent) {
     event.preventDefault();
     const match = youtube.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/);
-    if (match) { setVideoId(match[1]); setError(""); }
-    else setError("Paste a valid YouTube video link.");
+    if (match) {
+      socket.emit("video:share", { videoId: match[1] }, (result: Ack) => {
+        if (!result.ok) setError(result.error ?? "Could not share this video.");
+        else setError("");
+      });
+    } else setError("Paste a valid YouTube video link.");
   }
   const shareUrl = room ? `${window.location.origin}/?room=${room.code}` : "";
   useEffect(() => {
