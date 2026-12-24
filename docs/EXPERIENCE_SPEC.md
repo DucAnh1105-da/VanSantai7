@@ -40,7 +40,7 @@ The cabin is the primary visual canvas. Two long benches face each other, with t
 
 ## Journey and world
 
-The route is a repeating 240-second shared itinerary. The server stores one departure timestamp; every client derives the same route phase, weather window and scenery offset locally. Late joiners and reconnecting passengers therefore catch up without per-frame movement broadcasts. Near roadside props pass faster than distant ridgelines to create parallax; a very small suspension sway and seat-level body movement communicate vehicle motion without camera shake.
+The route is a repeating 240-second shared itinerary. The server stores one departure timestamp; every client derives the same route phase, weather window and scenery offset locally. Late joiners and reconnecting passengers therefore catch up without per-frame movement broadcasts. Near roadside props pass faster than distant ridgelines to create parallax; a very small suspension sway and seat-level body movement communicate vehicle motion without camera shake. The cabin uses segmented upholstered seat cushions and subtle cool window-bounce lighting to contrast its warm amber lamps. Low-poly cloud banks drift slowly behind the faster roadside layers, while small expanding lake ripples add quiet motion during the shared rest stop. These accents use reused simple geometry and do not add textures, dependencies or network updates.
 
 | Route phase | Timeline | Experience |
 |---|---:|---|

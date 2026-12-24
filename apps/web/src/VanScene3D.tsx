@@ -126,6 +126,13 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const cabinGlow = new THREE.PointLight("#ffc98c", 24, 11);
     cabinGlow.position.set(0, 2.55, 0.2);
     scene.add(cabinGlow);
+    // Cool window bounce separates the warm cabin from the moonlit world outside.
+    const windowBounces = [-1, 1].map((side) => {
+      const bounce = new THREE.PointLight("#91b8a7", 2.4, 7, 2);
+      bounce.position.set(side * 2.45, 1.9, 0.15);
+      scene.add(bounce);
+      return bounce;
+    });
 
     // Cabin floor, side walls, panoramic windows and ceiling frame.
     const cabin = new THREE.Group();
@@ -164,12 +171,19 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     scene.add(floorGlow);
 
     // Two long opposing benches, three passenger places on each side.
+    const pillowTrimForSeat = material("#b89b76", 0.9);
     const makeBench = (x: number, side: "left" | "right") => {
       const bench = new THREE.Group();
       bench.position.set(x, 0, 0);
       cabin.add(bench);
       addBox(bench, 0.94, 0.22, 5.7, darkWood, 0, 0.38, 0);
       addBox(bench, 0.88, 0.2, 5.55, sage, 0, 0.56, 0);
+      // Individually padded seat sections add readable upholstery instead of one flat slab.
+      const cushionMats = [sageLight, sage, sageLight];
+      BENCH_Z.forEach((z, index) => {
+        addBox(bench, 0.82, 0.13, 1.58, cushionMats[index]!, 0, 0.69, z, false);
+        addBox(bench, 0.79, 0.018, 0.025, pillowTrimForSeat, 0, 0.765, z - 0.73, false);
+      });
       addBox(bench, 0.2, 1.15, 5.7, woodLight, side === "left" ? -0.42 : 0.42, 1.05, 0);
       addBox(bench, 0.13, 0.7, 5.25, sageLight, side === "left" ? -0.3 : 0.3, 1.1, 0);
       addBox(bench, 0.12, 0.23, 5.5, woodLight, side === "left" ? 0.48 : -0.48, 0.78, 0);
@@ -295,6 +309,29 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       distantRidge.add(ridge);
     }
 
+    // Soft, low-poly cloud banks add a second depth layer to the night sky.
+    const cloudGroups: THREE.Group[] = [];
+    const cloudMat = new THREE.MeshStandardMaterial({ color: "#8fa39a", roughness: 1, transparent: true, opacity: 0.16, depthWrite: false });
+    for (let i = 0; i < 6; i++) {
+      const cloud = new THREE.Group();
+      const side = i % 2 === 0 ? -1 : 1;
+      // Half sit beyond the windshield; half align with the side-window sightlines.
+      const forwardLayer = i < 3;
+      const baseX = forwardLayer ? -8 + i * 8 : side * 14;
+      const baseZ = forwardLayer ? -31 - (i % 3) * 5 : -5 + (i % 3) * 5;
+      cloud.position.set(baseX, 7.2 + (i % 3) * 1.1, baseZ);
+      cloud.userData.baseX = baseX;
+      cloud.userData.phase = i * 1.37;
+      for (let puff = 0; puff < 3; puff++) {
+        const volume = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), cloudMat);
+        volume.position.set((puff - 1) * 0.72, (puff % 2) * 0.18, 0);
+        volume.scale.set(1.25, 0.36 + (puff % 2) * 0.08, 0.52);
+        cloud.add(volume);
+      }
+      exterior.add(cloud);
+      cloudGroups.push(cloud);
+    }
+
     const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), material("#f1dfbb", 0.4));
     moonDisc.position.set(8, 8, -30);
     exterior.add(moonDisc);
@@ -330,11 +367,20 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const tentMat = material("#9d8060");
     const tentTrim = material("#d1b68d");
     const lanternMat = new THREE.MeshBasicMaterial({ color: "#ffc98b" });
+    const lakeRipples: Array<{ mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; phase: number }> = [];
     for (const side of [-1, 1]) {
       const lake = new THREE.Mesh(new THREE.PlaneGeometry(18, 24), lakeMat);
       lake.rotation.x = -Math.PI / 2;
       lake.position.set(side * 13, -0.035, -24);
       restStop.add(lake);
+      for (let rippleIndex = 0; rippleIndex < 2; rippleIndex++) {
+        const rippleMaterial = new THREE.MeshBasicMaterial({ color: "#9bbcb0", transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+        const ripple = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.47, 28), rippleMaterial);
+        ripple.rotation.x = -Math.PI / 2;
+        ripple.position.set(side * (11.4 + rippleIndex * 2.2), -0.012, -21 + rippleIndex * 4.2);
+        restStop.add(ripple);
+        lakeRipples.push({ mesh: ripple, material: rippleMaterial, phase: rippleIndex * 0.5 + (side > 0 ? 0.5 : 0) });
+      }
       const shore = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 9), material("#8b795e"));
       shore.position.set(side * 7.2, 0.0, -19);
       restStop.add(shore);
@@ -636,6 +682,22 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           const baseZ = Number(prop.userData.baseZ ?? prop.position.z);
           prop.position.z = ((baseZ + totalDrivingTime * 4.6 + 55) % 60 + 60) % 60 - 55;
         }
+        // Distant cloud drift is intentionally slower than roadside parallax.
+        cloudGroups.forEach((cloud) => {
+          const phase = totalDrivingTime * 0.003 + Number(cloud.userData.phase ?? 0);
+          cloud.position.x = Number(cloud.userData.baseX ?? cloud.position.x) + Math.sin(phase) * 0.38;
+        });
+        windowBounces.forEach((bounce, index) => {
+          const outsideTint = routeTime >= 80 && routeTime < 150 ? "#9eb5bd" : routeTime >= 175 ? "#83aaa8" : "#91b8a7";
+          bounce.color.lerp(new THREE.Color(outsideTint), 0.06);
+          bounce.intensity = 1.9 + Math.sin(elapsed * 0.32 + index) * 0.18;
+        });
+        lakeRipples.forEach(({ mesh, material: rippleMaterial, phase }) => {
+          const pulse = (time * 0.00012 + phase) % 1;
+          const scale = 0.72 + pulse * 1.35;
+          mesh.scale.setScalar(scale);
+          rippleMaterial.opacity = (1 - pulse) * 0.14;
+        });
         // A restrained suspension sway makes the cabin feel like one moving vehicle.
         const roadMotion = Math.min(1, Math.max(0, (driving ? 1 : 0)));
         cabin.rotation.z = Math.sin(elapsed * 1.15) * 0.0035 * roadMotion;
@@ -670,6 +732,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         mountainPass.visible = false;
         riverside.visible = false;
         rainMaterial.opacity = 0;
+        windowBounces.forEach((bounce) => { bounce.intensity = 1.2; });
         camera.position.set(mySeat.x, 1.48, mySeat.z);
         cabin.rotation.set(0, 0, 0);
         selfBody.rotation.z = 0;
