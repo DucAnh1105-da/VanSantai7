@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import "./VanScene3D.css";
@@ -8,6 +8,7 @@ type Props = { participants: Person[]; capacity: number; count: number };
 
 export default function VanScene3D({ participants, capacity, count }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
 
@@ -23,7 +24,14 @@ export default function VanScene3D({ participants, capacity, count }: Props) {
     camera.lookAt(0, 1.35, -0.4);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "low-power" });
+      setWebglUnavailable(false);
+    } catch {
+      setWebglUnavailable(true);
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -182,7 +190,7 @@ export default function VanScene3D({ participants, capacity, count }: Props) {
 
   return <section className="van3d-shell" aria-label="Interactive three-dimensional van interior">
     <div className="van3d-topline"><span><i /> NIGHT DRIVE · VAN INTERIOR</span><span>DRAG TO LOOK AROUND</span></div>
-    <div className="van3d-viewport" ref={mountRef} role="img" aria-label="Three-dimensional van cabin with seats, warm lamps and a moonlit mountain view." />
+    <div className="van3d-viewport" ref={mountRef} role="img" aria-label="Three-dimensional van cabin with seats, warm lamps and a moonlit mountain view.">{webglUnavailable && <div className="van3d-fallback">This device cannot display the 3D cabin. You can still chat and share videos with your group.</div>}</div>
     <div className="van3d-controls">
       <button type="button" aria-label="Zoom out" onClick={() => zoom(1.12)}>−</button>
       <button type="button" aria-label="Reset view" onClick={resetView}>↺</button>
