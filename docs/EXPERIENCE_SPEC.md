@@ -40,11 +40,11 @@ The cabin is the primary visual canvas. Two long benches face each other, with t
 
 ## Journey and world
 
-The route is a repeating 240-second shared itinerary. The server stores one departure timestamp; every client derives the same route phase, weather window and scenery offset locally. Late joiners and reconnecting passengers therefore catch up without per-frame movement broadcasts.
+The route is a repeating 240-second shared itinerary. The server stores one departure timestamp; every client derives the same route phase, weather window and scenery offset locally. Late joiners and reconnecting passengers therefore catch up without per-frame movement broadcasts. Near roadside props pass faster than distant ridgelines to create parallax; a very small suspension sway and seat-level body movement communicate vehicle motion without camera shake.
 
 | Route phase | Timeline | Experience |
 |---|---:|---|
-| Moonlit forest road | 0–80 s | Quiet pine forest, road markings, stars and drifting fireflies. |
+| Moonlit forest road | 0–80 s | Quiet pine forest, layered distant ridgelines, roadside shrubs, stones, reflector posts, road markings, stars and drifting fireflies. |
 | Mountain pass | 80–150 s | Layered mountain silhouettes, pale snow accents and a timber lookout bridge. |
 | Lakeside rest stop | 150–175 s | The van pauses beside a calm lake, with tents, lanterns and small campfires. |
 | Riverside road | 175–240 s | The journey resumes beside reflective water, grassy banks and a timber footbridge. |
@@ -82,6 +82,7 @@ A light rain event fades in during the mountain pass (route time 112–120 s), r
 - Two participants can see each other's seated avatars in the same room.
 - Seat assignment remains unique and is released when a participant leaves or expires.
 - The host can start one shared automatic journey with a repeating forest → mountain → lakeside rest → riverside itinerary.
+- Roadside props pass at a faster parallax rate than distant terrain, and cabin sway remains subtle and settles during the lakeside stop.
 - Clients joining after departure derive the same route phase and weather window.
 - Remote passengers have subtle idle breathing, occasional head turns and blinking; the existing wave gesture temporarily overrides the resting arm pose.
 - Chat and video sharing still work without forcing a permanent sidebar over the 3D scene.
