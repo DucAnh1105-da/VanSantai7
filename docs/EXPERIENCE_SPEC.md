@@ -1,0 +1,74 @@
+# VanSantai7 — Experience Specification
+
+## Product promise
+
+VanSantai7 is a shared, cozy night road trip. Each participant becomes a stylized 3D passenger, takes a seat inside the same van, looks around from a first-person perspective, sees the other passengers, and watches the world move outside the windows.
+
+It is a social hangout, not a driving simulator or a conventional chat dashboard.
+
+## Decisions
+
+- Vehicle: one cozy camper van.
+- Capacity: seven participants including the host.
+- Seating: two opposing benches with three seats each, plus one forward-facing passenger seat.
+- Camera: first-person from the participant's assigned seat; look freely within cabin-safe yaw and pitch limits.
+- Journey: automatic scenic movement, initiated by the host; all clients derive the same route phase from the server departure timestamp.
+- Art direction: stylized 3D, warm wood and fabric, amber cabin lights, moonlit forest, calm lakeside rest stop.
+- Personal state: camera orientation and interface panels remain local to each browser.
+- Shared state: roster, seat assignment, avatar appearance, gestures, journey start timestamp, chat and shared video selection.
+
+## Main experience
+
+1. Welcome: create a private van or join using an invite code.
+2. Become a passenger: enter a display name and customize a lightweight 3D avatar.
+3. Board: the server assigns an available seat and preserves it during reconnect recovery.
+4. Meet friends: remote avatars appear in their assigned seats.
+5. Depart: the host starts the shared journey; the scenery scrolls automatically.
+6. Hang out: passengers look around, wave, chat and share a YouTube video under the existing host permission rules.
+
+## First-person camera
+
+- Camera origin is the local participant's assigned seat.
+- Pointer/touch drag rotates the view; arrow keys provide keyboard fallback.
+- Camera translation is locked to the seat. It cannot fly around the cabin or through the vehicle.
+- The local passenger is represented by visible legs, shoes and hands; the head is never rendered in front of the camera.
+- Camera orientation is private to the local browser and is never broadcast.
+
+## Cabin and seating
+
+The cabin is the primary visual canvas. Two long benches face each other, with three seats per bench. A seventh passenger seat faces the windshield. Empty seats remain visible. Each occupied seat has one stylized avatar and a name tag. The host is not forced into the driver seat because the vehicle is autonomous.
+
+## Journey and world
+
+The initial route alternates between a moonlit forest drive and a lakeside rest stop. The server stores one departure timestamp. Clients calculate route phase and scenery offset from that timestamp so late joiners and reconnecting passengers catch up without broadcasting per-frame movement.
+
+## Interface principles
+
+- The 3D cabin fills the room view.
+- Room metadata and host actions float above the scene.
+- Chat opens as a compact floating drawer instead of occupying a permanent sidebar.
+- Music/video and invite controls are tucked into a separate bottom drawer.
+- Panels can be opened when needed and kept out of the way while looking around.
+- Mobile layouts preserve the same first-person experience and place drawers where they do not obscure the primary view.
+
+## Existing features to preserve
+
+- Private room creation and six-character invite codes.
+- Seven-person server-enforced capacity.
+- Host ownership and handoff.
+- Stable session reconnect and seat reservation.
+- Text chat and rate limits.
+- Shared YouTube video selection and host-granted music permissions.
+- Room state and journey timestamp synchronization.
+
+## MVP acceptance
+
+- A participant can enter a room and see the cabin from their own seat.
+- Camera rotation stays inside the cabin and works with mouse, touch and keyboard.
+- Two participants can see each other's seated avatars in the same room.
+- Seat assignment remains unique and is released when a participant leaves or expires.
+- The host can start one shared automatic journey.
+- Clients joining after departure derive the same route phase.
+- Chat and video sharing still work without forcing a permanent sidebar over the 3D scene.
+- Desktop and mobile layouts remain usable.
+- Typecheck, integration tests, production build and browser E2E tests pass before release.
