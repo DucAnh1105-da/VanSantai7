@@ -4,12 +4,14 @@ import "./VanScene3D.css";
 
 type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
 type Person = { id: string; seatIndex?: number; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
+type GestureEvent = { gesture: "wave"; startedAt: number };
 type Props = {
   participants: Person[];
   capacity: number;
   count: number;
   currentParticipantId: string;
   journeyStartedAt: number | null;
+  gestures: Record<string, GestureEvent>;
 };
 type Seat = { x: number; z: number; yaw: number; side: "left" | "right" | "front" };
 const BENCH_Z = [-1.65, 0, 1.65];
@@ -19,7 +21,7 @@ const SEATS: Seat[] = [
   { x: 1.12, z: -3.28, yaw: 0, side: "front" },
 ];
 
-export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt }: Props) {
+export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -27,6 +29,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const resetRef = useRef<(() => void) | null>(null);
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
   journeyStartedAtRef.current = journeyStartedAt;
+  const gesturesRef = useRef(gestures);
+  gesturesRef.current = gestures;
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -241,7 +245,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       sprite.scale.set(1.0, 0.25, 1);
       return sprite;
     };
-    const avatarGroups: THREE.Group[] = [];
+    const avatarGroups: Array<{ id: string; group: THREE.Group; wavingArm: THREE.Group }> = [];
     participants.forEach((person, index) => {
       const seat = SEATS[person.seatIndex ?? index];
       if (!seat || person.id === currentParticipantId) return;
@@ -261,6 +265,15 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.48, 4, 8), outfit);
       torso.position.set(0, 1.18, 0);
       avatar.add(torso);
+      const wavingArm = new THREE.Group();
+      wavingArm.position.set(0.29, 1.42, 0);
+      const wavingSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 3, 8), outfit);
+      wavingSleeve.position.y = -0.23;
+      wavingArm.add(wavingSleeve);
+      avatar.add(wavingArm);
+      const restingArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 3, 8), outfit);
+      restingArm.position.set(-0.29, 1.19, 0);
+      avatar.add(restingArm);
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), skin);
       head.position.set(0, 1.82, 0);
       avatar.add(head);
@@ -295,7 +308,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         tag.position.set(0, 2.28, 0);
         avatar.add(tag);
       }
-      avatarGroups.push(avatar);
+      avatarGroups.push({ id: person.id, group: avatar, wavingArm });
       scene.add(avatar);
     });
 
@@ -306,6 +319,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     scene.add(selfBody);
     const selfCloth = material(myAppearance.outfitColor);
     const selfShoes = material("#352f29");
+    let selfWaveHand: THREE.Mesh | null = null;
     for (const offset of [-0.17, 0.17]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.17, 0.78), selfCloth);
       leg.position.set(offset, 0.42, -0.36);
@@ -316,6 +330,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), material(myAppearance.skinTone));
       hand.position.set(offset * 1.9, 0.7, 0.12);
       selfBody.add(hand);
+      if (offset > 0) selfWaveHand = hand;
     }
 
     const resize = () => {
@@ -389,9 +404,22 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           mark.position.z = ((baseZ + elapsed * 8 + 63) % 60 + 60) % 60 - 63;
         }
       }
-      avatarGroups.forEach((avatar, index) => {
-        avatar.position.y = Math.sin(time * 0.0012 + index) * 0.012;
+      const now = Date.now();
+      avatarGroups.forEach(({ id, group, wavingArm }, index) => {
+        group.position.y = Math.sin(time * 0.0012 + index) * 0.012;
+        const gesture = gesturesRef.current[id];
+        const elapsed = gesture ? now - gesture.startedAt : Number.POSITIVE_INFINITY;
+        wavingArm.rotation.z = gesture?.gesture === "wave" && elapsed >= 0 && elapsed < 1900
+          ? Math.PI + Math.sin(elapsed * 0.018) * 0.28
+          : 0;
       });
+      const selfGesture = gesturesRef.current[currentParticipantId];
+      const selfElapsed = selfGesture ? now - selfGesture.startedAt : Number.POSITIVE_INFINITY;
+      if (selfWaveHand) {
+        const waving = selfGesture?.gesture === "wave" && selfElapsed >= 0 && selfElapsed < 1900;
+        selfWaveHand.position.y = waving ? 1.25 + Math.sin(selfElapsed * 0.018) * 0.1 : 0.7;
+        selfWaveHand.position.z = waving ? -0.12 : 0.12;
+      }
       renderer.render(scene, camera);
     });
 
