@@ -36,6 +36,6 @@ This is process-local state. The reconnect timer and room registry are not share
 - Room state, reconnect reservations, journey state and chat history are in memory and are lost on server restart.
 - The capacity invariant and reconnect grace period are process-local. Multi-instance deployment must use a shared coordinator and Redis-backed Socket.IO adapter before horizontal scaling.
 - The current YouTube feature embeds a supplied video URL and enforces host-granted selection permissions; synchronized play/pause/seek is not implemented.
-- No account system or persistent user profile exists yet. Avatar appearance is currently procedural and not yet customizable through a profile editor.
+- No account system or server-side persistent user profile exists yet. A basic passenger appearance (skin tone, hair color/style and outfit color) is selected in the browser and stored in the room state; the browser also keeps the local selection in localStorage.
 - Voice/video and screen sharing are planned integrations, not current features.
 - Real-device WebGL performance and visual quality still require manual testing on desktop and mobile browsers.
