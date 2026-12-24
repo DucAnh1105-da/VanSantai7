@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import "./VanScene3D.css";
 
-type Person = { id: string; name: string; color: string; isOwner: boolean };
+type Person = { id: string; name: string; color: string; isOwner: boolean; connected?: boolean };
 type Props = {
   participants: Person[];
   capacity: number;
@@ -248,6 +248,12 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const skin = material("#d8b99a");
       const outfit = material(person.color);
       const hair = material("#40342e");
+      if (person.connected === false) {
+        for (const layer of [skin, outfit, hair]) {
+          layer.transparent = true;
+          layer.opacity = 0.42;
+        }
+      }
       const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.48, 4, 8), outfit);
       torso.position.set(0, 1.18, 0);
       avatar.add(torso);
@@ -269,7 +275,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         leg.position.set(offset, 0.75, -0.34);
         avatar.add(leg);
       }
-      const tag = createNameTag(person.name, person.color);
+      const tag = createNameTag(person.connected === false ? `${person.name} · reconnecting` : person.name, person.color);
       if (tag) {
         tag.position.set(0, 2.28, 0);
         avatar.add(tag);
