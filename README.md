@@ -1,5 +1,7 @@
 # Van Santai 7
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/DucAnh1105-da/VanSantai7)
+
 A self-hostable social van room for up to **7 simultaneous participants total**, including the room owner.
 
 ## Current implementation
