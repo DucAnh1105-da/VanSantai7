@@ -67,7 +67,7 @@ The initial route alternates between a moonlit forest drive and a lakeside rest 
 - Camera rotation stays inside the cabin and works with mouse, touch and keyboard.
 - Two participants can see each other's seated avatars in the same room.
 - Seat assignment remains unique and is released when a participant leaves or expires.
-- The host can start one shared automatic journey.
+- The host can start one shared automatic journey with a repeating forest → mountain → lakeside rest → riverside itinerary.
 - Clients joining after departure derive the same route phase.
 - Chat and video sharing still work without forcing a permanent sidebar over the 3D scene.
 - Desktop and mobile layouts remain usable.
