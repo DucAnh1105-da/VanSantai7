@@ -112,7 +112,7 @@ export default function App() {
   }
   const shareUrl = room ? `${window.location.origin}/?room=${room.code}` : "";
   const isHost = Boolean(room?.participants.some(person => person.id === socket.id && person.isOwner));
-  const canControlMusic = Boolean(room && (isHost || (room.musicControllerIds ?? []).includes(socket.id)));
+  const canControlMusic = Boolean(room && (isHost || (room.musicControllerIds ?? []).includes(socket.id ?? "")));
   useEffect(() => {
     const invite = new URLSearchParams(window.location.search).get("room");
     if (invite) setCode(invite.toUpperCase());
