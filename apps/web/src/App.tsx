@@ -26,7 +26,7 @@ export default function App() {
       setConnected(true);
       const previousRoom = roomRef.current;
       if (previousRoom) {
-        socket.emit("room:join", { code: previousRoom.code, name: name.trim() || "Guest" }, (result: Ack) => {
+        socket.emit("room:join", { code: previousRoom.code, name: localStorage.getItem("van-name") || "Guest" }, (result: Ack) => {
           if (result.ok && result.room) {
             roomRef.current = result.room;
             setRoom(result.room);
