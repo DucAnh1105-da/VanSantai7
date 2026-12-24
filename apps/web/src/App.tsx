@@ -5,7 +5,7 @@ import VanScene3D from "./VanScene3D";
 
 type Person = { id: string; name: string; color: string; isOwner: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
-type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string };
+type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string; journeyStartedAt?: number };
 type Ack = { ok: boolean; error?: string; room?: RoomState; participantIds?: string[] };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:3001` : window.location.origin);
 
@@ -111,6 +111,12 @@ export default function App() {
       });
     } else setError("Paste a valid YouTube video link.");
   }
+  function startJourney() {
+    socket.emit("journey:start", {}, (result: Ack) => {
+      if (!result.ok) setError(result.error ?? "The host could not start the journey.");
+      else setError("");
+    });
+  }
   const shareUrl = room ? `${window.location.origin}/?room=${room.code}` : "";
   const isHost = Boolean(room?.participants.some(person => person.id === socket.id && person.isOwner));
   const canControlMusic = Boolean(room && (isHost || (room.musicControllerIds ?? []).includes(socket.id ?? "")));
@@ -134,8 +140,8 @@ export default function App() {
       <div className="landing-art" aria-hidden="true"><div className="moon"/> <div className="hill hill-back"/><div className="hill hill-front"/><div className="van"><div className="van-window"/><div className="van-body"/><div className="wheel wheel-one"/><div className="wheel wheel-two"/><div className="van-light"/></div><span className="spark spark-one">✦</span><span className="spark spark-two">✧</span></div>
       <footer>MADE FOR THE MOMENTS IN BETWEEN <span>✳</span></footer>
     </section> : <section className="room-layout">
-      <div className="room-main"><div className="room-heading"><div><p className="eyebrow">YOUR SHARED JOURNEY · {room.code}</p><h1>You’re on the road.</h1><p className="room-subtitle">Look around, find your friends, and enjoy the ride.</p></div><button className="leave" onClick={leaveRoom}>Leave journey ↗</button></div>
-        <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} currentParticipantId={socket.id ?? ""} />
+      <div className="room-main"><div className="room-heading"><div><p className="eyebrow">YOUR SHARED JOURNEY · {room.code}</p><h1>You’re on the road.</h1><p className="room-subtitle">Look around, find your friends, and enjoy the ride.</p></div><div className="room-heading-actions">{!room.journeyStartedAt && isHost ? <button className="start-journey" onClick={startJourney}>Start journey <span>↗</span></button> : <span className="journey-status">{room.journeyStartedAt ? "Journey underway" : "Waiting for host"}</span>}<button className="leave" onClick={leaveRoom}>Leave journey ↗</button></div></div>
+        <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} currentParticipantId={socket.id ?? ""} journeyStartedAt={room.journeyStartedAt ?? null} />
 
         <div className="room-tools"><section className="tool-card"><div className="tool-title"><span>♫</span><div><b>Watch together</b><small>Share a YouTube video</small></div></div><form className="video-form" onSubmit={shareVideo}><input value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste a YouTube link" disabled={!canControlMusic}/><button className="secondary" disabled={!canControlMusic}>Share</button></form>{videoId && <div className="video-frame"><iframe src={`https://www.youtube-nocookie.com/embed/${videoId}`} title="Shared YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>}
           {!canControlMusic && <p className="music-note">Only the host and people chosen by the host can change the music.</p>}
