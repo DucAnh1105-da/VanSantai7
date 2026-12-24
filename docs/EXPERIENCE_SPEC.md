@@ -13,7 +13,7 @@ It is a social hangout, not a driving simulator or a conventional chat dashboard
 - Seating: two opposing benches with three seats each, plus one forward-facing passenger seat.
 - Camera: first-person from the participant's assigned seat; look freely within cabin-safe yaw and pitch limits.
 - Journey: automatic scenic movement, initiated by the host; all clients derive the same route phase from the server departure timestamp.
-- Art direction: stylized 3D, warm wood and fabric, amber cabin lights, moonlit forest, calm lakeside rest stop.
+- Art direction: stylized 3D, warm wood and fabric, amber cabin lights, moonlit forest, layered mountain pass, quiet lakeside stop and reflective riverside road.
 - Personal state: camera orientation and interface panels remain local to each browser.
 - Shared state: roster, seat assignment, avatar appearance, gestures, journey start timestamp, chat and shared video selection.
 
@@ -40,7 +40,16 @@ The cabin is the primary visual canvas. Two long benches face each other, with t
 
 ## Journey and world
 
-The initial route alternates between a moonlit forest drive and a lakeside rest stop. The server stores one departure timestamp. Clients calculate route phase and scenery offset from that timestamp so late joiners and reconnecting passengers catch up without broadcasting per-frame movement.
+The route is a repeating 240-second shared itinerary. The server stores one departure timestamp; every client derives the same route phase, weather window and scenery offset locally. Late joiners and reconnecting passengers therefore catch up without per-frame movement broadcasts.
+
+| Route phase | Timeline | Experience |
+|---|---:|---|
+| Moonlit forest road | 0–80 s | Quiet pine forest, road markings, stars and drifting fireflies. |
+| Mountain pass | 80–150 s | Layered mountain silhouettes, pale snow accents and a timber lookout bridge. |
+| Lakeside rest stop | 150–175 s | The van pauses beside a calm lake, with tents, lanterns and small campfires. |
+| Riverside road | 175–240 s | The journey resumes beside reflective water, grassy banks and a timber footbridge. |
+
+A light rain event fades in during the mountain pass (route time 112–120 s), remains visible through the later pass, then fades out by 154 s. The full cycle contains 215 seconds of automatic travel and a 25-second lakeside pause. Weather and scenery are calculated from the shared departure time rather than sent as continuous network updates.
 
 ## Interface principles
 
@@ -68,7 +77,8 @@ The initial route alternates between a moonlit forest drive and a lakeside rest 
 - Two participants can see each other's seated avatars in the same room.
 - Seat assignment remains unique and is released when a participant leaves or expires.
 - The host can start one shared automatic journey with a repeating forest → mountain → lakeside rest → riverside itinerary.
-- Clients joining after departure derive the same route phase.
+- Clients joining after departure derive the same route phase and weather window.
+- Remote passengers have subtle idle breathing, occasional head turns and blinking; the existing wave gesture temporarily overrides the resting arm pose.
 - Chat and video sharing still work without forcing a permanent sidebar over the 3D scene.
 - Desktop and mobile layouts remain usable.
 - Typecheck, integration tests, production build and browser E2E tests pass before release.

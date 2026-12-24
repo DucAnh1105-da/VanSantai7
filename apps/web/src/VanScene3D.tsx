@@ -417,7 +417,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       sprite.scale.set(1.0, 0.25, 1);
       return sprite;
     };
-    const avatarGroups: Array<{ id: string; group: THREE.Group; wavingArm: THREE.Group }> = [];
+    const avatarGroups: Array<{ id: string; group: THREE.Group; wavingArm: THREE.Group; headPivot: THREE.Group; eyes: THREE.Mesh[]; torso: THREE.Mesh }> = [];
     participants.forEach((person, index) => {
       const seat = SEATS[person.seatIndex ?? index];
       if (!seat || person.id === currentParticipantId) return;
@@ -446,28 +446,33 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const restingArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 3, 8), outfit);
       restingArm.position.set(-0.29, 1.19, 0);
       avatar.add(restingArm);
+      // A pivot lets the passenger glance around naturally without moving their seat.
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, 1.82, 0);
+      avatar.add(headPivot);
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), skin);
-      head.position.set(0, 1.82, 0);
-      avatar.add(head);
+      headPivot.add(head);
       const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.225, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
-      hairCap.position.set(0, 1.88, 0);
-      avatar.add(hairCap);
+      hairCap.position.set(0, 0.06, 0);
+      headPivot.add(hairCap);
       if (appearance.hairStyle === "long") {
         const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.42, 4, 8), hair);
-        backHair.position.set(0, 1.55, 0.13);
-        avatar.add(backHair);
+        backHair.position.set(0, -0.27, 0.13);
+        headPivot.add(backHair);
       } else if (appearance.hairStyle === "curly") {
-        for (const [x, y, z] of [[-0.16, 2.0, 0], [-0.08, 2.07, 0.04], [0, 2.09, 0.02], [0.09, 2.06, 0.03], [0.17, 1.99, 0]] as [number, number, number][]) {
+        for (const [x, y, z] of [[-0.16, 0.18, 0], [-0.08, 0.25, 0.04], [0, 0.27, 0.02], [0.09, 0.24, 0.03], [0.17, 0.17, 0]] as [number, number, number][]) {
           const curl = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), hair);
           curl.position.set(x, y, z);
-          avatar.add(curl);
+          headPivot.add(curl);
         }
       }
       const eyeMat = material("#332c28", 0.5);
+      const eyes: THREE.Mesh[] = [];
       for (const offset of [-0.07, 0.07]) {
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), eyeMat);
-        eye.position.set(offset, 1.84, -0.205);
-        avatar.add(eye);
+        eye.position.set(offset, 0.02, -0.205);
+        headPivot.add(eye);
+        eyes.push(eye);
       }
       const legMat = material(person.color);
       for (const offset of [-0.15, 0.15]) {
@@ -480,7 +485,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         tag.position.set(0, 2.28, 0);
         avatar.add(tag);
       }
-      avatarGroups.push({ id: person.id, group: avatar, wavingArm });
+      avatarGroups.push({ id: person.id, group: avatar, wavingArm, headPivot, eyes, torso });
       scene.add(avatar);
     });
 
@@ -624,8 +629,15 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         firefly.scale.setScalar(0.72 + (Math.sin(phase * 1.8) + 1) * 0.22);
       });
       const now = Date.now();
-      avatarGroups.forEach(({ id, group, wavingArm }, index) => {
-        group.position.y = Math.sin(time * 0.0012 + index) * 0.012;
+      avatarGroups.forEach(({ id, group, wavingArm, headPivot, eyes, torso }, index) => {
+        const idlePhase = time * 0.001 + index * 1.7;
+        group.position.y = Math.sin(idlePhase * 1.2) * 0.012;
+        torso.scale.y = 1 + Math.sin(idlePhase * 1.6) * 0.012;
+        headPivot.rotation.y = Math.sin(idlePhase * 0.55) * 0.1;
+        headPivot.rotation.x = Math.sin(idlePhase * 0.8) * 0.018;
+        const blinkPhase = (time * 0.001 + index * 1.93) % 4.8;
+        const blinkScale = blinkPhase < 0.14 ? 0.08 : 1;
+        eyes.forEach(eye => { eye.scale.y = blinkScale; });
         const gesture = gesturesRef.current[id];
         const elapsed = gesture ? now - gesture.startedAt : Number.POSITIVE_INFINITY;
         wavingArm.rotation.z = gesture?.gesture === "wave" && elapsed >= 0 && elapsed < 1900
