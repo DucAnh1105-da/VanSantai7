@@ -33,7 +33,7 @@ Capacity is fixed at **7 participants per room, including the room owner**. The 
 - [x] Seated procedural avatars for other participants and first-person body parts for the local passenger.
 - [x] Moonlit forest and road scenery with automatic movement.
 - [x] Host-controlled departure and shared server timestamp for journey synchronization.
-- [ ] Avatar customization: face, skin tone, hair, clothing and accessories.
+- [x] Basic avatar customization: skin tone, hair color/style and outfit color, with a 3D preview and server-side validation.
 - [ ] More expressive passenger animations, gestures and seat interactions.
 - [ ] More routes, rest stops, weather and time-of-day variations.
 
@@ -59,4 +59,4 @@ Capacity is fixed at **7 participants per room, including the room owner**. The 
 
 ## Current limitations
 
-The current implementation supports private rooms, a seven-person capacity, room chat, shared YouTube video selection with host-controlled permissions, a first-person Three.js van cabin, procedural passenger avatars, a shared auto-moving journey and 15-second reconnect recovery. The room registry and journey state are in memory and are lost on server restart. Voice/video, screen sharing, uploads, persistent accounts, Redis-backed multi-instance capacity, avatar customization, synchronized YouTube play/pause/seek and a verified live production deployment are not complete.
+The current implementation supports private rooms, a seven-person capacity, room chat, shared YouTube video selection with host-controlled permissions, a first-person Three.js van cabin, customizable procedural passenger avatars, a shared auto-moving journey and 15-second reconnect recovery. The room registry and journey state are in memory and are lost on server restart. Voice/video, screen sharing, uploads, persistent accounts, Redis-backed multi-instance capacity, avatar customization, synchronized YouTube play/pause/seek and a verified live production deployment are not complete.
