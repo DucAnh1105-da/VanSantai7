@@ -13,14 +13,14 @@ Capacity is fixed at **7 simultaneous participants per room, including the room 
 
 ## M1 — Room correctness and reliability
 - [x] Add integration test for create/join/full-room and owner handoff.
-- [ ] Add heartbeat and explicit reconnect recovery.
-- [ ] Add rate limits, input validation, and room lifecycle tests.
-- [ ] Add GitHub Actions CI.
+- [x] Enable Socket.IO heartbeat and basic client room rejoin after reconnect (session identity is not persisted).
+- [x] Add per-socket rate limits and basic input validation for room creation, joins and chat.\n- [ ] Add broader room lifecycle, reconnect-race and abuse tests.
+- [x] Add GitHub Actions CI for typecheck, integration tests, build and dependency audit.
 
 ## M2 — Persistence and deployment foundation
 - [ ] PostgreSQL persistence for profiles/preferences and moderation records.
 - [ ] Redis adapter for horizontal Socket.IO scaling and distributed room capacity.
-- [ ] Docker Compose, health/readiness checks, structured logs, deployment guide.
+- [x] Add HTTP health/readiness endpoints, production static serving and a Render Blueprint.\n- [ ] Add Docker Compose, structured logs, backups and a production deployment runbook.
 
 ## M3 — Voice and video
 - [ ] Integrate LiveKit for room voice/video.
