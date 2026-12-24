@@ -62,6 +62,9 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await host.getByRole("button", { name: "Send message" }).click();
     await expect(guest.getByText("Hello from the host")).toBeVisible();
     console.log("E2E: chat delivered");
+    await host.getByRole("button", { name: /Wave hello/ }).click();
+    await expect(guest.locator(".gesture-notice")).toHaveText("Host waved hello");
+    console.log("E2E: passenger gesture synchronized");
 
     await expect(guest.locator(".video-form input")).toBeDisabled();
     await expect(guest.locator(".video-form button")).toBeDisabled();
