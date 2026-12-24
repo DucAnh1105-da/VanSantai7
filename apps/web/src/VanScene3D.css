@@ -127,3 +127,5 @@
   .van3d-reset { right: 11px; bottom: 12px; }
   .van3d-look-hint { bottom: 17px; font-size: 7px; }
 }
+
+.van3d-live.resting i { background: #e5bd85; box-shadow: 0 0 9px #e5bd85; }
