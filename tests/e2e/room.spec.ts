@@ -34,6 +34,13 @@ test("create a seven-seat room, chat in real time and reject the eighth particip
     await host.getByRole("button", { name: "Send message" }).click();
     await expect(guests[0]!.getByText("Hello from the host")).toBeVisible();
 
+    await host.reload();
+    await expect(host.locator(".room-heading")).toBeVisible();
+    await expect(host.locator(".member-count")).toHaveText("7/7");
+    await host.getByPlaceholder("Send a little something…").fill("Back after refresh");
+    await host.getByRole("button", { name: "Send message" }).click();
+    await expect(guests[0]!.getByText("Back after refresh")).toBeVisible();
+
     const eighth = await openPage();
     await eighth.getByLabel("Your name").fill("Guest 7");
     await eighth.getByLabel("Room code").fill(code!);
