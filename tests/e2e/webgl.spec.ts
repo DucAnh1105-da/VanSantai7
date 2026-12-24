@@ -17,4 +17,16 @@ test("3D avatar preview and first-person cabin render with WebGL", async ({ page
   const bounds = await sceneCanvas.boundingBox();
   expect(bounds?.width).toBeGreaterThan(100);
   expect(bounds?.height).toBeGreaterThan(100);
+
+  // Exercise first-person look input from the passenger seat after the cabin shell is built.
+  const centerX = bounds!.x + bounds!.width / 2;
+  const centerY = bounds!.y + bounds!.height / 2;
+  await page.mouse.move(centerX, centerY);
+  await page.mouse.down();
+  await page.mouse.move(centerX + 140, centerY - 35, { steps: 8 });
+  await page.mouse.up();
+  await page.locator(".van3d-viewport").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(sceneCanvas).toBeVisible();
+  await expect(page.locator(".van3d-fallback")).toHaveCount(0);
 });

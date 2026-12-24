@@ -95,7 +95,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const sageLight = material("#687b62");
     const glass = new THREE.MeshPhysicalMaterial({
       color: "#78918b", roughness: 0.24, metalness: 0.04, transparent: true, opacity: 0.16,
-      side: THREE.FrontSide, depthWrite: true,
+      side: THREE.DoubleSide, depthWrite: false,
     });
     const dark = material("#202d29");
     const addBox = (
@@ -150,6 +150,14 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     addBox(cabin, 5.8, 0.16, 0.18, woodLight, 0, 2.82, -4.45);
     addBox(cabin, 5.8, 0.16, 0.18, woodLight, 0, 2.82, 4.45);
     for (const z of [-3, -1.5, 0, 1.5, 3]) addBox(cabin, 5.75, 0.11, 0.12, darkWood, 0, 2.88, z, false);
+    // Continuous roof and rear bulkhead close the cabin so the camera never sees an open shell.
+    addBox(cabin, 5.72, 0.16, 8.88, darkWood, 0, 3.02, 0, false);
+    addBox(cabin, 5.48, 0.035, 8.62, material("#665744"), 0, 2.925, 0, false);
+    addBox(cabin, 5.52, 0.92, 0.14, wood, 0, 0.48, 4.43);
+    addBox(cabin, 5.34, 1.34, 0.07, glass, 0, 1.78, 4.43, false);
+    for (const x of [-2.72, 0, 2.72]) addBox(cabin, 0.12, 1.62, 0.15, woodLight, x, 1.78, 4.43);
+    addBox(cabin, 5.65, 0.13, 0.16, woodLight, 0, 2.55, 4.43);
+    addBox(cabin, 5.65, 0.13, 0.16, woodLight, 0, 1.06, 4.43);
 
     // Front windshield and dashboard.
     addBox(cabin, 5.45, 1.8, 0.1, glass, 0, 1.75, -4.48, false);
@@ -231,6 +239,23 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, -0.03, -35);
     exterior.add(road);
+    // Continuous terrain gives the roadside props a grounded horizon instead of a floating diorama.
+    const terrainMat = material("#24372d");
+    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(64, 88), terrainMat);
+    terrain.rotation.x = -Math.PI / 2;
+    terrain.position.set(0, -0.105, -36);
+    terrain.receiveShadow = true;
+    exterior.add(terrain);
+    const shoulderMat = material("#625b49");
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 70), shoulderMat);
+      shoulder.rotation.x = -Math.PI / 2;
+      shoulder.position.set(side * 4.45, -0.018, -35);
+      exterior.add(shoulder);
+      const verge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 70), material("#536247"));
+      verge.position.set(side * 5.55, 0.015, -35);
+      exterior.add(verge);
+    }
     const roadEdgeMat = material("#b7a17e");
     for (const x of [-3.4, 3.4]) {
       const edge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 70), roadEdgeMat);
@@ -321,11 +346,14 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const distantRidge = new THREE.Group();
     exterior.add(distantRidge);
     const ridgeMats = [material("#293c35"), material("#35483d"), material("#405244")];
+    const distantRidgeMeshes: THREE.Mesh[] = [];
     for (let i = 0; i < 7; i++) {
       const ridge = new THREE.Mesh(new THREE.ConeGeometry(5.8 + (i % 3) * 1.2, 7 + (i % 2) * 2, 5), ridgeMats[i % ridgeMats.length]!);
       ridge.position.set(-22 + i * 7.2, 4.2, -39 - (i % 2) * 3);
       ridge.rotation.z = (i % 2 ? 1 : -1) * 0.08;
+      ridge.userData.baseZ = ridge.position.z;
       distantRidge.add(ridge);
+      distantRidgeMeshes.push(ridge);
     }
 
     // Soft, low-poly cloud banks add a second depth layer to the night sky.
@@ -644,8 +672,9 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const dy = event.clientY - view.pointerY;
       view.pointerX = event.clientX;
       view.pointerY = event.clientY;
-      view.yaw = THREE.MathUtils.clamp(view.yaw - dx * 0.0042, homeYaw - 2.55, homeYaw + 2.55);
-      view.pitch = THREE.MathUtils.clamp(view.pitch - dy * 0.0034, -0.78, 0.9);
+      const yawLimit = mySeat.side === "front" ? 1.28 : 1.34;
+      view.yaw = THREE.MathUtils.clamp(view.yaw - dx * 0.0042, homeYaw - yawLimit, homeYaw + yawLimit);
+      view.pitch = THREE.MathUtils.clamp(view.pitch - dy * 0.0034, -0.58, 0.62);
       camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
     };
     const onPointerUp = () => {
@@ -654,10 +683,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     };
     const onKeyDown = (event: KeyboardEvent) => {
       const step = 0.075;
-      if (event.key === "ArrowLeft") view.yaw = THREE.MathUtils.clamp(view.yaw + step, homeYaw - 2.55, homeYaw + 2.55);
-      else if (event.key === "ArrowRight") view.yaw = THREE.MathUtils.clamp(view.yaw - step, homeYaw - 2.55, homeYaw + 2.55);
-      else if (event.key === "ArrowUp") view.pitch = THREE.MathUtils.clamp(view.pitch + step, -0.78, 0.9);
-      else if (event.key === "ArrowDown") view.pitch = THREE.MathUtils.clamp(view.pitch - step, -0.78, 0.9);
+      const yawLimit = mySeat.side === "front" ? 1.28 : 1.34;
+      if (event.key === "ArrowLeft") view.yaw = THREE.MathUtils.clamp(view.yaw + step, homeYaw - yawLimit, homeYaw + yawLimit);
+      else if (event.key === "ArrowRight") view.yaw = THREE.MathUtils.clamp(view.yaw - step, homeYaw - yawLimit, homeYaw + yawLimit);
+      else if (event.key === "ArrowUp") view.pitch = THREE.MathUtils.clamp(view.pitch + step, -0.58, 0.62);
+      else if (event.key === "ArrowDown") view.pitch = THREE.MathUtils.clamp(view.pitch - step, -0.58, 0.62);
       else return;
       event.preventDefault();
       camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
@@ -694,6 +724,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         for (const tree of treeGroups) {
           const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
           tree.position.z = ((baseZ + totalDrivingTime * 5.2 + 31) % 39 + 39) % 39 - 31;
+        }
+        for (const ridge of distantRidgeMeshes) {
+          const baseZ = Number(ridge.userData.baseZ ?? ridge.position.z);
+          ridge.position.z = ((baseZ + totalDrivingTime * 0.72 + 44) % 54 + 54) % 54 - 44;
         }
         for (const marker of passingMarkers) {
           const baseZ = Number(marker.userData.baseZ ?? marker.position.z);
