@@ -189,7 +189,10 @@ export default function VanScene3D({ participants, capacity, count }: Props) {
         if (object instanceof THREE.Mesh) {
           object.geometry.dispose();
           const materials = Array.isArray(object.material) ? object.material : [object.material];
-          materials.forEach(material => material.dispose());
+          materials.forEach(material => {
+            if ("map" in material && material.map instanceof THREE.Texture) material.map.dispose();
+            material.dispose();
+          });
         }
       });
       renderer.dispose();
