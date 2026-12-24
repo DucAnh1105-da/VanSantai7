@@ -27,6 +27,12 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
 
   try {
     const host = await openPage();
+    await expect(host.locator(".avatar-customizer")).toBeVisible();
+    await expect(host.locator(".character-preview-fallback")).toBeVisible();
+    await host.getByLabel("Hair style").selectOption("curly");
+    await host.getByLabel("Outfit").selectOption("#d17c65");
+    await expect(host.getByLabel("Hair style")).toHaveValue("curly");
+    await expect(host.getByLabel("Outfit")).toHaveValue("#d17c65");
     await host.getByLabel("Your name").fill("Host");
     await host.getByRole("button", { name: /Create a private van/ }).click();
     console.log("E2E: host created room");
