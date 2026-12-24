@@ -147,6 +147,7 @@ function markDisconnected(socket: Socket) {
       if (nextOwner) {
         currentRoom.ownerId = nextOwner.id;
         nextOwner.isOwner = true;
+        currentRoom.musicControllerIds.add(nextOwner.id);
         io.to(code).emit("room:host-changed", { participantId: nextOwner.id });
       } else {
         currentRoom.ownerId = "";
@@ -215,6 +216,7 @@ io.on("connection", (socket) => {
     if (target.participants.size >= MAX_PARTICIPANTS && !target.participants.has(socket.id)) {
       return fail(callback, "This van is full (7/7).");
     }
+    if (!target.ownerId) target.ownerId = socket.id;
     const participant: Participant = {
       id: socket.id, sessionId, name: cleanName(payload.name),
       color: previousParticipant?.color ?? palette[target.participants.size % palette.length],
