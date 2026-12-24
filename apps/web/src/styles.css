@@ -45,3 +45,27 @@
   .chat-panel { min-height: 460px; max-height: 580px; }
   .room-tools { grid-template-columns: 1fr; }
 }
+
+.room-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 9px; flex-wrap: wrap; }
+.start-journey {
+  border: 1px solid #e4bd8d66;
+  border-radius: 7px;
+  padding: 10px 13px;
+  background: #d8a274;
+  color: #27352d;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.start-journey:hover { background: #edbd8f; }
+.start-journey span { margin-left: 8px; }
+.journey-status {
+  color: #d7c39e;
+  font-size: 9px;
+  letter-spacing: .7px;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .room-heading-actions { gap: 6px; align-items: flex-end; flex-direction: column; }
+  .start-journey, .leave { font-size: 9px; padding: 9px 10px; }
+}
