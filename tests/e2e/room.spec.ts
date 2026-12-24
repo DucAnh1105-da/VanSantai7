@@ -59,7 +59,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
 
     await expect(guest.locator(".video-form input")).toBeDisabled();
     await expect(guest.locator(".video-form button")).toBeDisabled();
-    await host.locator(".music-person").filter({ hasText: "Guest" }).locator("input").check();
+    await host.locator(".music-person").filter({ hasText: "Guest" }).locator("input").click();
     await expect(guest.locator(".video-form input")).toBeEnabled();
     await expect(guest.locator(".video-form button")).toBeEnabled();
     console.log("E2E: host granted guest music permission");
