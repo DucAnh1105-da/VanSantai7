@@ -35,6 +35,7 @@ Capacity is fixed at **7 participants per room, including the room owner**. The 
 - [x] Seated procedural avatars for other participants and first-person body parts for the local passenger.
 - [x] Moonlit forest and road scenery with automatic movement.
 - [x] Host-controlled departure and shared server timestamp for journey synchronization.
+- [x] Automatic scenic cycle with a moonlit forest drive, lakeside rest stop and gentle passenger-seat motion.
 - [x] Basic avatar customization: skin tone, hair color/style and outfit color, with a 3D preview and server-side validation.
 - [x] Shared wave gesture with remote avatar arm and local first-person hand animation.
 - [ ] More expressive passenger animations, gestures and seat interactions.
