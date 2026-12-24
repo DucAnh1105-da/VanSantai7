@@ -4,8 +4,8 @@ import { io, Socket } from "socket.io-client";
 
 type Person = { id: string; name: string; color: string; isOwner: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
-type RoomState = { code: string; capacity: number; count: number; participants: Person[]; messages: Message[]; videoId?: string };
-type Ack = { ok: boolean; error?: string; room?: RoomState };
+type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string };
+type Ack = { ok: boolean; error?: string; room?: RoomState; participantIds?: string[] };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:3001` : window.location.origin);
 
 export default function App() {
@@ -91,6 +91,15 @@ export default function App() {
       else setDraft("");
     });
   }
+  function setMusicPermission(participantId: string, allowed: boolean) {
+    if (!room) return;
+    const current = room.musicControllerIds ?? [];
+    const participantIds = allowed ? [...new Set([...current, participantId])] : current.filter(id => id !== participantId);
+    socket.emit("music:permissions", { participantIds }, (result: Ack) => {
+      if (!result.ok) setError(result.error ?? "Could not update music permissions.");
+      else setError("");
+    });
+  }
   function shareVideo(event: FormEvent) {
     event.preventDefault();
     const match = youtube.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/);
@@ -102,6 +111,8 @@ export default function App() {
     } else setError("Paste a valid YouTube video link.");
   }
   const shareUrl = room ? `${window.location.origin}/?room=${room.code}` : "";
+  const isHost = Boolean(room?.participants.some(person => person.id === socket.id && person.isOwner));
+  const canControlMusic = Boolean(room && (isHost || (room.musicControllerIds ?? []).includes(socket.id)));
   useEffect(() => {
     const invite = new URLSearchParams(window.location.search).get("room");
     if (invite) setCode(invite.toUpperCase());
@@ -124,7 +135,11 @@ export default function App() {
     </section> : <section className="room-layout">
       <div className="room-main"><div className="room-heading"><div><p className="eyebrow">PRIVATE VAN · {room.code}</p><h1>Pull up a seat.</h1></div><button className="leave" onClick={leaveRoom}>Leave van ↗</button></div>
         <div className="van-scene"><div className="scene-stars">✦　 ·　 ✧　 ·　 ✦</div><div className="scene-window"><div className="scene-moon"/><div className="scene-mountains"/></div><div className="cabin-label">THE COZY CABIN</div><div className="seat-grid">{room.participants.map((person) => <div className="seat" key={person.id}><div className="avatar" style={{background:person.color}}>{person.name.slice(0,1).toUpperCase()}</div><span>{person.name}{person.isOwner ? " ✦" : ""}</span></div>)}{Array.from({length:Math.max(0,room.capacity-room.count)},(_,i)=><div className="seat empty" key={`empty-${i}`}><div className="avatar">＋</div><span>Open seat</span></div>)}</div><div className="floor-line"/></div>
-        <div className="room-tools"><section className="tool-card"><div className="tool-title"><span>♫</span><div><b>Watch together</b><small>Share a YouTube video</small></div></div><form className="video-form" onSubmit={shareVideo}><input value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste a YouTube link"/><button className="secondary">Share</button></form>{videoId && <div className="video-frame"><iframe src={`https://www.youtube-nocookie.com/embed/${videoId}`} title="Shared YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>}</section><section className="tool-card invite-card"><div className="tool-title"><span>↗</span><div><b>Bring your people</b><small>One link, seven seats total</small></div></div><div className="invite-code">{room.code}</div><button className="secondary copy" onClick={()=>navigator.clipboard.writeText(shareUrl).then(()=>setError("Invite link copied!")).catch(()=>setError("Copy failed — share code "+room.code))}>Copy invite link</button></section></div>
+        <div className="room-tools"><section className="tool-card"><div className="tool-title"><span>♫</span><div><b>Watch together</b><small>Share a YouTube video</small></div></div><form className="video-form" onSubmit={shareVideo}><input value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste a YouTube link" disabled={!canControlMusic}/><button className="secondary" disabled={!canControlMusic}>Share</button></form>{videoId && <div className="video-frame"><iframe src={`https://www.youtube-nocookie.com/embed/${videoId}`} title="Shared YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>}
+          {!canControlMusic && <p className="music-note">Only the host and people chosen by the host can change the music.</p>}
+          {isHost && <div className="music-permissions"><b>Who can change the music?</b><small>You are the host. Choose who gets music controls.</small>{room.participants.filter(person => !person.isOwner).map(person => <label className="music-person" key={person.id}><span>{person.name}</span><input type="checkbox" checked={(room.musicControllerIds ?? []).includes(person.id)} onChange={event => setMusicPermission(person.id, event.target.checked)} /></label>)}
+          </div>}
+        </section><section className="tool-card invite-card"><div className="tool-title"><span>↗</span><div><b>Bring your people</b><small>One link, seven seats total</small></div></div><div className="invite-code">{room.code}</div><button className="secondary copy" onClick={()=>navigator.clipboard.writeText(shareUrl).then(()=>setError("Invite link copied!")).catch(()=>setError("Copy failed — share code "+room.code))}>Copy invite link</button></section></div>
       </div>
       <aside className="chat-panel"><div className="chat-head"><div><p className="eyebrow">THE GROUP CHAT</p><h2>Little messages</h2></div><span className="member-count">{room.count}/{room.capacity}</span></div><div className="people-list">{room.participants.map(p=><span key={p.id} title={p.name}><i style={{background:p.color}}/>{p.name}{p.isOwner && " · host"}</span>)}</div><div className="messages">{messages.length===0 ? <div className="chat-empty"><span>☁</span><b>It’s quiet in here.</b><small>Say hi and get things rolling.</small></div> : messages.map(m=><article className={m.participantId===socket.id ? "message mine" : "message"} key={m.id}><b>{m.name}</b><p>{m.text}</p><time>{new Date(m.sentAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</time></article>)}</div><form className="message-form" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} maxLength={500} placeholder="Send a little something…"/><button aria-label="Send message" disabled={!draft.trim()}>↑</button></form>{error && <p className="error chat-error">{error}</p>}</aside>
     </section>}
