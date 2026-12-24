@@ -187,8 +187,22 @@ export default function App() {
       else setError("");
     });
   }
+  function changeSeat(value: string) {
+    socket.emit("seat:change", { seatIndex: Number(value) }, (result: Ack) => {
+      if (!result.ok) {
+        setError(result.error ?? "Could not change seats.");
+        return;
+      }
+      if (result.room) {
+        roomRef.current = result.room;
+        setRoom(result.room);
+      }
+      setError("");
+    });
+  }
   const shareUrl = room ? `${window.location.origin}/?room=${room.code}` : "";
   const isHost = Boolean(room?.participants.some(person => person.id === socket.id && person.isOwner));
+  const myPerson = room?.participants.find(person => person.id === socket.id);
   const canControlMusic = Boolean(room && (isHost || (room.musicControllerIds ?? []).includes(socket.id ?? "")));
   useEffect(() => {
     const invite = new URLSearchParams(window.location.search).get("room");
@@ -220,7 +234,7 @@ export default function App() {
       <div className="landing-art" aria-hidden="true"><div className="moon"/> <div className="hill hill-back"/><div className="hill hill-front"/><div className="van"><div className="van-window"/><div className="van-body"/><div className="wheel wheel-one"/><div className="wheel wheel-two"/><div className="van-light"/></div><span className="spark spark-one">✦</span><span className="spark spark-two">✧</span></div>
       <footer>MADE FOR THE MOMENTS IN BETWEEN <span>✳</span></footer>
     </section> : <section className="room-layout">
-      <div className="room-main"><div className="room-heading"><div><p className="eyebrow">YOUR SHARED JOURNEY · {room.code}</p><h1>You’re on the road.</h1><p className="room-subtitle">Look around, find your friends, and enjoy the ride.</p></div><div className="room-heading-actions">{!room.journeyStartedAt && isHost ? <button className="start-journey" onClick={startJourney}>Start journey <span>↗</span></button> : <span className="journey-status">{room.journeyStartedAt ? "Journey underway" : "Waiting for host"}</span>}<button className="wave-hello" onClick={waveHello}>Wave hello <span>✋</span></button><button className="leave" onClick={leaveRoom}>Leave journey ↗</button></div></div>
+      <div className="room-main"><div className="room-heading"><div><p className="eyebrow">YOUR SHARED JOURNEY · {room.code}</p><h1>You’re on the road.</h1><p className="room-subtitle">Look around, find your friends, and enjoy the ride.</p></div><div className="room-heading-actions">{!room.journeyStartedAt && isHost ? <button className="start-journey" onClick={startJourney}>Start journey <span>↗</span></button> : <span className="journey-status">{room.journeyStartedAt ? "Journey underway" : "Waiting for host"}</span>}<label className="seat-picker">Your seat<select value={String(myPerson?.seatIndex ?? 0)} onChange={event => changeSeat(event.target.value)}>{Array.from({ length: room.capacity }, (_value, seatIndex) => { const occupant = room.participants.find(person => person.seatIndex === seatIndex); return <option key={seatIndex} value={seatIndex} disabled={Boolean(occupant && occupant.id !== socket.id)}>{occupant && occupant.id !== socket.id ? `Seat ${seatIndex + 1} · ${occupant.name}` : occupant ? `Seat ${seatIndex + 1} · You` : `Seat ${seatIndex + 1} · Available`}</option>; })}</select></label><button className="wave-hello" onClick={waveHello}>Wave hello <span>✋</span></button><button className="leave" onClick={leaveRoom}>Leave journey ↗</button></div></div>
         <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} currentParticipantId={socket.id ?? ""} journeyStartedAt={room.journeyStartedAt ?? null} gestures={gestures} />
         {gestureNotice && <div className="gesture-notice" role="status">{gestureNotice}</div>}
 
