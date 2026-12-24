@@ -253,6 +253,48 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         treeGroups.push(tree);
       }
     }
+    // Layered roadside details create parallax and make forward travel easier to read.
+    const roadsideProps: THREE.Group[] = [];
+    const reflectorMat = new THREE.MeshStandardMaterial({ color: "#e6c18b", emissive: "#8b5d2f", emissiveIntensity: 0.28, roughness: 0.55 });
+    const shrubMats = [material("#344a38"), material("#405640"), material("#526448")];
+    const stoneMats = [material("#56584d"), material("#696858")];
+    for (let i = 0; i < 16; i++) {
+      for (const side of [-1, 1]) {
+        const prop = new THREE.Group();
+        const x = side * (4.55 + (i % 4) * 0.72);
+        const z = -43 + i * 3.65;
+        prop.position.set(x, 0, z);
+        prop.userData.baseZ = z;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.9, 6), woodLight);
+        post.position.set(0, 0.45, 0);
+        prop.add(post);
+        const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.16, 0.045), reflectorMat);
+        reflector.position.set(0, 0.69, side * -0.025);
+        prop.add(reflector);
+        const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48 + (i % 3) * 0.12, 1), shrubMats[i % shrubMats.length]!);
+        shrub.position.set(side * 0.72, 0.43, -0.55);
+        shrub.scale.set(1.25, 0.72, 1.1);
+        prop.add(shrub);
+        const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32 + (i % 2) * 0.12, 0), stoneMats[i % stoneMats.length]!);
+        stone.position.set(-side * 0.58, 0.22, 0.65);
+        stone.scale.set(1.35, 0.72, 1);
+        prop.add(stone);
+        exterior.add(prop);
+        roadsideProps.push(prop);
+      }
+    }
+
+    // Distant ridgelines stay almost still while nearby details pass faster.
+    const distantRidge = new THREE.Group();
+    exterior.add(distantRidge);
+    const ridgeMats = [material("#293c35"), material("#35483d"), material("#405244")];
+    for (let i = 0; i < 7; i++) {
+      const ridge = new THREE.Mesh(new THREE.ConeGeometry(5.8 + (i % 3) * 1.2, 7 + (i % 2) * 2, 5), ridgeMats[i % ridgeMats.length]!);
+      ridge.position.set(-22 + i * 7.2, 4.2, -39 - (i % 2) * 3);
+      ridge.rotation.z = (i % 2 ? 1 : -1) * 0.08;
+      distantRidge.add(ridge);
+    }
+
     const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), material("#f1dfbb", 0.4));
     moonDisc.position.set(8, 8, -30);
     exterior.add(moonDisc);
@@ -590,6 +632,15 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           const baseZ = Number(mark.userData.baseZ ?? mark.position.z);
           mark.position.z = ((baseZ + totalDrivingTime * 8 + 63) % 60 + 60) % 60 - 63;
         }
+        for (const prop of roadsideProps) {
+          const baseZ = Number(prop.userData.baseZ ?? prop.position.z);
+          prop.position.z = ((baseZ + totalDrivingTime * 4.6 + 55) % 60 + 60) % 60 - 55;
+        }
+        // A restrained suspension sway makes the cabin feel like one moving vehicle.
+        const roadMotion = Math.min(1, Math.max(0, (driving ? 1 : 0)));
+        cabin.rotation.z = Math.sin(elapsed * 1.15) * 0.0035 * roadMotion;
+        cabin.rotation.x = Math.cos(elapsed * 0.82) * 0.0022 * roadMotion;
+        selfBody.rotation.z = Math.sin(elapsed * 1.15 + 0.5) * 0.002 * roadMotion;
         mountainPass.position.z = ((-totalDrivingTime * 1.35) % 48 + 48) % 48;
         riverside.position.z = ((-totalDrivingTime * 1.7) % 58 + 58) % 58;
         // Rain sweeps through the mountain pass and fades before the riverside opens up.
@@ -620,6 +671,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         riverside.visible = false;
         rainMaterial.opacity = 0;
         camera.position.set(mySeat.x, 1.48, mySeat.z);
+        cabin.rotation.set(0, 0, 0);
+        selfBody.rotation.z = 0;
       }
       fireflies.forEach((firefly, index) => {
         const phase = time * 0.0007 + index * 1.7;
@@ -632,6 +685,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       avatarGroups.forEach(({ id, group, wavingArm, headPivot, eyes, torso }, index) => {
         const idlePhase = time * 0.001 + index * 1.7;
         group.position.y = Math.sin(idlePhase * 1.2) * 0.012;
+        const routeDriving = journeyStartedAtRef.current !== null && !(
+          ((Math.max(0, (now - journeyStartedAtRef.current) / 1000) % 240) >= 150) &&
+          ((Math.max(0, (now - journeyStartedAtRef.current) / 1000) % 240) < 175)
+        );
+        group.rotation.z = routeDriving ? Math.sin(idlePhase * 1.15) * 0.002 : 0;
         torso.scale.y = 1 + Math.sin(idlePhase * 1.6) * 0.012;
         headPivot.rotation.y = Math.sin(idlePhase * 0.55) * 0.1;
         headPivot.rotation.x = Math.sin(idlePhase * 0.8) * 0.018;
