@@ -113,6 +113,8 @@ function leaveRoom(socket: Socket) {
       nextOwner.isOwner = true;
       room.musicControllerIds.add(nextOwner.id);
       io.to(code).emit("room:host-changed", { participantId: nextOwner.id });
+    } else {
+      room.ownerId = "";
     }
   }
   io.to(code).emit("room:state", roomSnapshot(room));
