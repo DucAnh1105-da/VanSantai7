@@ -324,6 +324,91 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     }
 
     // Repeating roadside reflectors make forward motion readable from the side-facing benches.
+    // Continuous timber guardrails add a convincing roadside scale cue from the side benches.
+    const guardrailGroups: THREE.Group[] = [];
+    const guardrailWood = material("#75634d");
+    const guardrailHighlight = material("#b99a70", 0.62);
+    for (let i = 0; i < 13; i++) {
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Group();
+        const z = -49 + i * 5.5;
+        rail.position.set(0, 0, z);
+        rail.userData.baseZ = z;
+        const x = side * 4.28;
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.16, 5.18), guardrailWood);
+        beam.position.set(x, 0.58, 0);
+        rail.add(beam);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.035, 5.12), guardrailHighlight);
+        cap.position.set(x, 0.68, 0);
+        rail.add(cap);
+        for (const postZ of [-2.25, 0, 2.25]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.82, 0.16), guardrailWood);
+          post.position.set(x, 0.38, postZ);
+          rail.add(post);
+        }
+        for (const reflectorZ of [-1.55, 1.55]) {
+          const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.13, 0.18), reflectorMat);
+          reflector.position.set(x - side * 0.085, 0.63, reflectorZ);
+          rail.add(reflector);
+        }
+        exterior.add(rail);
+        guardrailGroups.push(rail);
+      }
+    }
+
+    // Sparse amber roadside lanterns provide depth without adding expensive dynamic lights.
+    const lanternGroups: THREE.Group[] = [];
+    const lanternMetal = material("#403d32", 0.68, 0.18);
+    const lanternGlass = new THREE.MeshStandardMaterial({
+      color: "#f5d6a0", emissive: "#d88c45", emissiveIntensity: 1.35, roughness: 0.42,
+    });
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const lantern = new THREE.Group();
+      const z = -45 + i * 10.5;
+      lantern.position.set(side * (6.2 + (i % 3) * 0.35), 0, z);
+      lantern.userData.baseZ = z;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 2.55, 7), lanternMetal);
+      pole.position.y = 1.275;
+      lantern.add(pole);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.07, 0.07), lanternMetal);
+      arm.position.set(-side * 0.3, 2.45, 0);
+      lantern.add(arm);
+      const shade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.34), lanternMetal);
+      shade.position.set(-side * 0.62, 2.37, 0);
+      lantern.add(shade);
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 6), lanternGlass);
+      glow.position.set(-side * 0.62, 2.22, 0);
+      lantern.add(glow);
+      exterior.add(lantern);
+      lanternGroups.push(lantern);
+    }
+
+    // Mixed broadleaf silhouettes break up the repeating pine pattern at the forest edge.
+    const broadleafGroups: THREE.Group[] = [];
+    const broadleafTrunk = material("#594738");
+    const broadleafMats = [material("#354b3b"), material("#405742"), material("#526449")];
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const tree = new THREE.Group();
+      const x = side * (8.6 + (i % 4) * 1.15);
+      const z = -42 + i * 7.1;
+      tree.position.set(x, 0, z);
+      tree.userData.baseZ = z;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.19, 2.15, 6), broadleafTrunk);
+      trunk.position.y = 1.05;
+      tree.add(trunk);
+      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25 + (i % 3) * 0.18, 1), broadleafMats[i % broadleafMats.length]!);
+      crown.position.y = 2.45;
+      crown.scale.set(1.08, 0.9 + (i % 2) * 0.16, 0.92);
+      tree.add(crown);
+      const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.82, 1), broadleafMats[(i + 1) % broadleafMats.length]!);
+      crown2.position.set(-side * 0.55, 2.75, 0.28);
+      tree.add(crown2);
+      exterior.add(tree);
+      broadleafGroups.push(tree);
+    }
+
     const passingMarkers: THREE.Group[] = [];
     for (let i = 0; i < 22; i++) {
       for (const side of [-1, 1]) {
@@ -728,6 +813,18 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         for (const ridge of distantRidgeMeshes) {
           const baseZ = Number(ridge.userData.baseZ ?? ridge.position.z);
           ridge.position.z = ((baseZ + totalDrivingTime * 0.72 + 44) % 54 + 54) % 54 - 44;
+        }
+        for (const rail of guardrailGroups) {
+          const baseZ = Number(rail.userData.baseZ ?? rail.position.z);
+          rail.position.z = ((baseZ + totalDrivingTime * 9.5 + 50) % 55 + 55) % 55 - 50;
+        }
+        for (const lantern of lanternGroups) {
+          const baseZ = Number(lantern.userData.baseZ ?? lantern.position.z);
+          lantern.position.z = ((baseZ + totalDrivingTime * 8.2 + 55) % 60 + 60) % 60 - 55;
+        }
+        for (const tree of broadleafGroups) {
+          const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
+          tree.position.z = ((baseZ + totalDrivingTime * 3.1 + 48) % 56 + 56) % 56 - 48;
         }
         for (const marker of passingMarkers) {
           const baseZ = Number(marker.userData.baseZ ?? marker.position.z);
