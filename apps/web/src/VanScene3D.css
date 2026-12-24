@@ -6,3 +6,5 @@
 .van3d-controls{right:15px;bottom:49px;z-index:3}
 .van3d-controls button{border:1px solid #e8ddc055;background:#1b2925d9;backdrop-filter:blur(8px)}
 @media(max-width:600px){.van3d-viewport{height:390px}.van3d-controls{bottom:48px}}
+
+.van3d-fallback{height:100%;min-height:370px;display:grid;place-items:center;padding:32px;text-align:center;color:#e4d5b7;font-size:13px;line-height:1.7;background:radial-gradient(ellipse at 50% 30%,#455c50,#172723 75%)}
