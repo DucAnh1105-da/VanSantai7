@@ -381,9 +381,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     // Rain is a deterministic route event shared by every client; points stay outside the cabin.
     const rainPositions = new Float32Array(180 * 3);
     for (let i = 0; i < 180; i++) {
-      rainPositions[i * 3] = -18 + Math.random() * 36;
-      rainPositions[i * 3 + 1] = Math.random() * 14;
-      rainPositions[i * 3 + 2] = -45 + Math.random() * 42;
+      // Seeded positions keep the weather layout visually consistent across clients.
+      rainPositions[i * 3] = -18 + ((i * 37) % 360) / 10;
+      rainPositions[i * 3 + 1] = ((i * 19) % 140) / 10;
+      rainPositions[i * 3 + 2] = -45 + ((i * 23) % 420) / 10;
     }
     const rainGeometry = new THREE.BufferGeometry();
     rainGeometry.setAttribute("position", new THREE.BufferAttribute(rainPositions, 3));
