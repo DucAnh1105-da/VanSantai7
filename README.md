@@ -12,8 +12,10 @@ A self-hostable social van room for up to **7 simultaneous participants total**,
 - Server-authoritative seven-seat admission limit and host handoff.
 - Real-time text chat and room-wide shared YouTube video selection/embed.
 - Host-controlled music permissions: the host can grant or revoke music selection rights for individual room members; the server enforces the permission.
-- Interactive Three.js van interior with orbit camera, zoom/reset controls, warm cabin lighting, mountain scenery, and live participant seats.
-- Basic reconnect recovery by rejoining the last room.
+- Immersive Three.js cabin with a first-person passenger camera, opposing seat rows, panoramic windows, warm wood-and-lamp lighting, seated passenger avatars, and a moonlit forest road that moves during the shared journey.
+- Stable browser session identity with a 15-second reconnect seat reservation; returning passengers recover their seat and host role.
+- Host-controlled shared journey start; all clients derive the moving scenery from the same server timestamp.
+- First-person look controls via pointer/touch drag, keyboard arrows and a view reset control.
 - Per-socket rate limits for room creation, joining and chat.
 - Production mode serves the built web client and Socket.IO API from one origin.
 
@@ -47,7 +49,7 @@ A Render Blueprint is provided in `render.yaml`. Review the selected plan and en
 
 ## Capacity invariant
 
-The server is authoritative. A room can contain at most 7 connected participants, counting its owner. Admission is checked before a socket is added to the room. A full room rejects further joins.
+The server is authoritative. A room can contain at most 7 participants, counting its owner. A disconnected participant temporarily retains their seat for 15 seconds to allow a refresh or network reconnect; that reservation counts toward capacity. After the grace period, the seat is released and host handoff occurs if needed.
 
 The room registry and chat history are in memory. Restarting the server clears active rooms; this single-process implementation must not be horizontally scaled until shared atomic room admission and a shared Socket.IO adapter are implemented.
 
@@ -61,7 +63,7 @@ npm run build
 npm audit --audit-level=high
 ```
 
-GitHub Actions runs typechecking, integration tests, production builds and a dependency audit on pushes and pull requests to `main`. CI passing does not replace browser-level testing or production monitoring.
+GitHub Actions runs dependency audit, typechecking, integration tests, production builds and a two-client browser E2E flow covering shared journey start, chat, music permissions, YouTube sharing and host recovery. CI passing does not replace real-device WebGL testing or production monitoring.
 
 ## Deployment notes
 
