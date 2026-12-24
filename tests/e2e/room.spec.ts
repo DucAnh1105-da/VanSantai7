@@ -91,7 +91,6 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(host.locator(".member-count")).toHaveText("2/7");
     await expect(host.locator(".van3d-live")).toContainText("MOONLIT FOREST ROAD");
     await host.locator(".chat-drawer-toggle").click();
-    await guest.locator(".chat-drawer-toggle").click();
     await host.locator(".journey-tools-toggle").click();
     await expect(host.locator(".music-permissions")).toBeVisible();
     console.log("E2E: host recovered after refresh");
