@@ -6,7 +6,7 @@ type Person = { id: string; name: string; color: string; isOwner: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type RoomState = { code: string; capacity: number; count: number; participants: Person[]; messages: Message[] };
 type Ack = { ok: boolean; error?: string; room?: RoomState };
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? "http://localhost:3001" : window.location.origin);
+const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:3001` : window.location.origin);
 
 export default function App() {
   const socket = useMemo<Socket>(() => io(SERVER_URL, { autoConnect: false }), []);
@@ -48,6 +48,7 @@ export default function App() {
       setMessages(state.messages);
     });
     socket.on("chat:message", (message: Message) => setMessages((current) => [...current.slice(-59), message]));
+    socket.connect();
     return () => { socket.removeAllListeners(); socket.disconnect(); };
   }, [socket]);
 
