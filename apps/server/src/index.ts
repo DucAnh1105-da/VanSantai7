@@ -40,7 +40,7 @@ const io = new Server(httpServer, {
 
 type Participant = { id: string; name: string; color: string; isOwner: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
-type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; createdAt: number; updatedAt: number };
+type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; journeyStartedAt?: number; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
@@ -66,7 +66,7 @@ function roomSnapshot(room: Room) {
     code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
     participants: [...room.participants.values()].map(({ id, name, color, isOwner }) => ({ id, name, color, isOwner })),
     musicControllerIds: [...room.musicControllerIds],
-    messages: room.messages.slice(-60), videoId: room.videoId,
+    messages: room.messages.slice(-60), videoId: room.videoId, journeyStartedAt: room.journeyStartedAt,
   };
 }
 function allowEvent(socket: Socket, event: string, limit: number, windowMs = 10_000): boolean {
@@ -151,6 +151,20 @@ io.on("connection", (socket) => {
     socket.join(code);
     io.to(code).emit("room:state", roomSnapshot(target));
     callback?.({ ok: true, room: roomSnapshot(target) });
+  });
+
+  socket.on("journey:start", (_payload: object = {}, callback?: Ack) => {
+    if (!allowEvent(socket, "journey:start", 3)) return fail(callback, "Please wait before starting the journey again.");
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || !room.participants.has(socket.id)) return fail(callback, "Join a van before starting its journey.");
+    if (room.ownerId !== socket.id) return fail(callback, "Only the host can start the shared journey.");
+    if (!room.journeyStartedAt) {
+      room.journeyStartedAt = Date.now();
+      room.updatedAt = Date.now();
+      io.to(code!).emit("room:state", roomSnapshot(room));
+    }
+    callback?.({ ok: true, room: roomSnapshot(room) });
   });
 
   socket.on("chat:send", (payload: { text?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
