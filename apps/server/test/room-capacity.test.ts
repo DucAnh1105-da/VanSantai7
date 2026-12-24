@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { io, type Socket } from "socket.io-client";
 import { after, before, test } from "node:test";
 
-type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; participants: Array<{ id: string; name: string; isOwner: boolean }> } };
+type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; participants: Array<{ id: string; name: string; isOwner: boolean }> } };
 const sockets: Socket[] = [];
 let serverProcess: ChildProcess;
 let baseUrl = "";
@@ -103,6 +103,29 @@ test("room capacity is seven participants total, including the owner", async () 
   const afterOwnerLeaves = await ownerTransfer;
   assert.equal(afterOwnerLeaves?.count, 6);
   assert.equal(afterOwnerLeaves?.participants[0]?.isOwner, true);
+});
+
+test("only the host can start a shared journey and the server timestamp reaches guests", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Journey host" });
+  assert.equal(created.ok, true);
+  const code = created.room!.code;
+  assert.equal(created.room?.journeyStartedAt, undefined);
+
+  const joined = await ack(guest, "room:join", { code, name: "Passenger" });
+  assert.equal(joined.ok, true);
+
+  const denied = await ack(guest, "journey:start", {});
+  assert.equal(denied.ok, false);
+  assert.match(denied.error ?? "", /host/i);
+
+  const guestState = new Promise<Ack["room"]>(resolve => guest.once("room:state", resolve));
+  const started = await ack(host, "journey:start", {});
+  assert.equal(started.ok, true);
+  assert.ok(started.room?.journeyStartedAt);
+  const broadcast = await guestState;
+  assert.equal(broadcast?.journeyStartedAt, started.room?.journeyStartedAt);
 });
 
 test("chat rate limit rejects bursts without dropping room membership", async () => {
