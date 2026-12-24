@@ -128,6 +128,26 @@ test("only the host can start a shared journey and the server timestamp reaches 
   assert.equal(broadcast?.journeyStartedAt, started.room?.journeyStartedAt);
 });
 
+test("a refreshed host reclaims the same seat without losing ownership", async () => {
+  const sessionId = "stable-host-session-123";
+  const oldHost = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(oldHost, "room:create", { name: "Host", sessionId });
+  assert.equal(created.ok, true);
+  const code = created.room!.code;
+  const joined = await ack(guest, "room:join", { code, name: "Guest", sessionId: "stable-guest-session-456" });
+  assert.equal(joined.ok, true);
+
+  const refreshedHost = await connectClient();
+  const recovered = await ack(refreshedHost, "room:join", { code, name: "Host", sessionId });
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.room?.count, 2);
+  const owner = recovered.room?.participants.find((person) => person.isOwner);
+  assert.equal(owner?.id, refreshedHost.id);
+  assert.equal(owner?.name, "Host");
+  assert.equal(oldHost.connected, false);
+});
+
 test("chat rate limit rejects bursts without dropping room membership", async () => {
   const owner = await connectClient();
   const created = await ack(owner, "room:create", { name: "Rate test" });
