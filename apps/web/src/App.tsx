@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { io, Socket } from "socket.io-client";
 
@@ -13,6 +13,7 @@ export default function App() {
   const [name, setName] = useState(localStorage.getItem("van-name") ?? "");
   const [code, setCode] = useState("");
   const [room, setRoom] = useState<RoomState | null>(null);
+  const roomRef = useRef<RoomState | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -21,10 +22,31 @@ export default function App() {
   const [videoId, setVideoId] = useState("");
 
   useEffect(() => {
-    socket.connect();
-    socket.on("connect", () => setConnected(true));
-    socket.on("disconnect", () => { setConnected(false); setRoom(null); setMessages([]); });
-    socket.on("room:state", (state: RoomState) => { setRoom(state); setMessages(state.messages); });
+    socket.on("connect", () => {
+      setConnected(true);
+      const previousRoom = roomRef.current;
+      if (previousRoom) {
+        socket.emit("room:join", { code: previousRoom.code, name: name.trim() || "Guest" }, (result: Ack) => {
+          if (result.ok && result.room) {
+            roomRef.current = result.room;
+            setRoom(result.room);
+            setMessages(result.room.messages);
+            setError("");
+          } else {
+            roomRef.current = null;
+            setRoom(null);
+            setMessages([]);
+            setError(result.error ?? "Your previous room is no longer available.");
+          }
+        });
+      }
+    });
+    socket.on("disconnect", () => setConnected(false));
+    socket.on("room:state", (state: RoomState) => {
+      roomRef.current = state;
+      setRoom(state);
+      setMessages(state.messages);
+    });
     socket.on("chat:message", (message: Message) => setMessages((current) => [...current.slice(-59), message]));
     return () => { socket.removeAllListeners(); socket.disconnect(); };
   }, [socket]);
@@ -37,7 +59,7 @@ export default function App() {
   function createRoom() {
     if (!validName()) return;
     socket.emit("room:create", { name: name.trim() }, (result: Ack) => {
-      if (result.ok && result.room) { setRoom(result.room); setMessages(result.room.messages); setError(""); }
+      if (result.ok && result.room) { roomRef.current = result.room; setRoom(result.room); setMessages(result.room.messages); setError(""); }
       else setError(result.error ?? "Could not create a room.");
     });
   }
@@ -50,7 +72,7 @@ export default function App() {
     });
   }
   function leaveRoom() {
-    socket.emit("room:leave"); setRoom(null); setMessages([]); setVideoId("");
+    roomRef.current = null; socket.emit("room:leave"); setRoom(null); setMessages([]); setVideoId("");
   }
   function sendMessage(event: FormEvent) {
     event.preventDefault();
