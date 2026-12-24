@@ -1,31 +1,70 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import "./VanScene3D.css";
 
-type Person = { id: string; name: string; color: string; isOwner: boolean };
-type Props = { participants: Person[]; capacity: number; count: number };
+type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
+type Person = { id: string; seatIndex?: number; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
+type GestureEvent = { gesture: "wave"; startedAt: number };
+type Props = {
+  participants: Person[];
+  capacity: number;
+  count: number;
+  currentParticipantId: string;
+  journeyStartedAt: number | null;
+  gestures: Record<string, GestureEvent>;
+};
+type Seat = { x: number; z: number; yaw: number; side: "left" | "right" | "front" };
+const BENCH_Z = [-1.65, 0, 1.65];
+const SEATS: Seat[] = [
+  ...BENCH_Z.map((z) => ({ x: -2.02, z, yaw: -Math.PI / 2, side: "left" as const })),
+  ...BENCH_Z.map((z) => ({ x: 2.02, z, yaw: Math.PI / 2, side: "right" as const })),
+  { x: 1.12, z: -3.28, yaw: 0, side: "front" },
+];
 
-export default function VanScene3D({ participants, capacity, count }: Props) {
+export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
-  // Socket room updates also replace the participants array when only chat changes.
-  // Rebuild the expensive WebGL scene only when seat occupants actually change.
-  const participantKey = JSON.stringify(participants.map(({ id, name, color, isOwner }) => [id, name, color, isOwner]));
-  const controlsRef = useRef<OrbitControls | null>(null);
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const [looking, setLooking] = useState(false);
+  const [journeyPhase, setJourneyPhase] = useState("WAITING TO DEPART");
+  const participantKey = JSON.stringify(participants.map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => [id, seatIndex, name, color, avatar, isOwner, connected]));
+  const resetRef = useRef<(() => void) | null>(null);
+  const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
+  journeyStartedAtRef.current = journeyStartedAt;
+  const gesturesRef = useRef(gestures);
+  gesturesRef.current = gestures;
+
+  useEffect(() => {
+    if (!journeyStartedAt) {
+      setJourneyPhase("WAITING TO DEPART");
+      return;
+    }
+    const updatePhase = () => {
+      const elapsed = Math.max(0, (Date.now() - journeyStartedAt) / 1000);
+      const nextPhase = elapsed % 100 >= 80 ? "LAKESIDE REST STOP" : "MOONLIT FOREST ROAD";
+      setJourneyPhase(current => current === nextPhase ? current : nextPhase);
+    };
+    updatePhase();
+    const timer = window.setInterval(updatePhase, 1000);
+    return () => window.clearInterval(timer);
+  }, [journeyStartedAt]);
 
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#172723");
-    scene.fog = new THREE.Fog("#172723", 10, 24);
 
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
-    camera.position.set(0, 3.7, 9.5);
-    camera.lookAt(0, 1.35, -0.4);
-    cameraRef.current = camera;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#182722");
+    scene.fog = new THREE.Fog("#182722", 24, 58);
+    const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 100);
+    const myIndex = participants.findIndex((person) => person.id === currentParticipantId);
+    const myPerson = participants.find((person) => person.id === currentParticipantId);
+    const mySeat = SEATS[myPerson?.seatIndex ?? Math.max(0, myIndex)] ?? SEATS[0]!;
+    const myAppearance = myPerson?.avatar ?? { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: "#536b57", hairStyle: "short" as const };
+    const homeYaw = mySeat.yaw;
+    const homePitch = -0.035;
+    const view = { yaw: homeYaw, pitch: homePitch, dragging: false, pointerX: 0, pointerY: 0 };
+    camera.position.set(mySeat.x, 1.48, mySeat.z);
+    camera.rotation.order = "YXZ";
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -35,200 +74,475 @@ export default function VanScene3D({ participants, capacity, count }: Props) {
       setWebglUnavailable(true);
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.08;
     mount.appendChild(renderer.domElement);
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 1.25, -0.5);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.055;
-    controls.minDistance = 6;
-    controls.maxDistance = 13;
-    controls.minPolarAngle = 0.68;
-    controls.maxPolarAngle = 1.43;
-    controls.minAzimuthAngle = -0.85;
-    controls.maxAzimuthAngle = 0.85;
-    controlsRef.current = controls;
-
-    scene.add(new THREE.HemisphereLight("#d9e2cf", "#453628", 2.0));
-    const moonLight = new THREE.DirectionalLight("#c6d9d0", 2.2);
-    moonLight.position.set(-4, 7, -5);
-    moonLight.castShadow = true;
-    moonLight.shadow.mapSize.set(1024, 1024);
-    scene.add(moonLight);
-    const warm = new THREE.PointLight("#ffc98b", 35, 9);
-    warm.position.set(0, 3.1, 1.3);
-    scene.add(warm);
-
-    const mat = (color: string, roughness = 0.82) => new THREE.MeshStandardMaterial({ color, roughness });
-    const wood = mat("#9b7957"), woodLight = mat("#c2a47a"), green = mat("#405b49");
-    const cream = mat("#e4d5b7"), dark = mat("#263a32"), glass = new THREE.MeshStandardMaterial({ color: "#314b50", roughness: 0.25, metalness: 0.12 });
-    const addBox = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, cast = true) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-      mesh.position.set(x, y, z); mesh.castShadow = cast; mesh.receiveShadow = true; scene.add(mesh); return mesh;
+    const material = (color: string, roughness = 0.82, metalness = 0) =>
+      new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const wood = material("#8d6d4d");
+    const woodLight = material("#bd9b70");
+    const darkWood = material("#4c3c2e");
+    const sage = material("#465c4b");
+    const sageLight = material("#687b62");
+    const glass = new THREE.MeshPhysicalMaterial({
+      color: "#78918b", roughness: 0.18, metalness: 0.08, transparent: true, opacity: 0.24,
+      side: THREE.DoubleSide,
+    });
+    const dark = material("#202d29");
+    const addBox = (
+      parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material,
+      x: number, y: number, z: number, cast = true,
+    ) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
     };
-    const addSphere = (radius: number, material: THREE.Material, x: number, y: number, z: number) => {
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 18, 14), material);
-      mesh.position.set(x, y, z); mesh.castShadow = true; scene.add(mesh); return mesh;
+    const addSphere = (parent: THREE.Object3D, radius: number, mat: THREE.Material, x: number, y: number, z: number) => {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      parent.add(mesh);
+      return mesh;
     };
 
-    // Cabin shell: open roof and front keep the interior visible while preserving real depth.
-    addBox(6.1, 0.22, 7.4, wood, 0, 0, -0.1);
-    addBox(6.1, 0.13, 7.4, woodLight, 0, -0.17, -0.1, false);
-    addBox(0.18, 2.9, 7.2, wood, -3.02, 1.5, -0.1);
-    addBox(0.18, 2.9, 7.2, wood, 3.02, 1.5, -0.1);
-    addBox(6.1, 0.2, 0.2, woodLight, 0, 2.95, -3.72);
-    addBox(6.1, 0.15, 0.2, woodLight, 0, 2.92, 3.5);
-    addBox(6.1, 0.16, 0.18, woodLight, 0, 2.65, -3.68);
+    scene.add(new THREE.HemisphereLight("#dbe8d8", "#44362b", 1.9));
+    const moon = new THREE.DirectionalLight("#bfd3d0", 1.45);
+    moon.position.set(-7, 10, -9);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(1024, 1024);
+    scene.add(moon);
+    const cabinGlow = new THREE.PointLight("#ffc98c", 24, 11);
+    cabinGlow.position.set(0, 2.55, 0.2);
+    scene.add(cabinGlow);
 
-    // Rear panoramic window and quiet mountain silhouettes outside.
-    addBox(4.85, 1.55, 0.1, glass, 0, 1.95, -3.58, false);
-    addBox(5.05, 0.12, 0.16, cream, 0, 2.78, -3.48);
-    addBox(5.05, 0.12, 0.16, cream, 0, 1.12, -3.48);
-    addBox(0.12, 1.65, 0.16, cream, -2.52, 1.95, -3.48);
-    addBox(0.12, 1.65, 0.16, cream, 2.52, 1.95, -3.48);
-    const mountainMat = mat("#40594b");
-    for (let i = 0; i < 8; i++) {
-      const mountain = new THREE.Mesh(new THREE.ConeGeometry(0.9 + (i % 3) * 0.28, 1.8 + (i % 2) * 0.8, 5), mountainMat);
-      mountain.position.set(-3.1 + i * 0.9, 1.0, -4.05);
-      mountain.scale.z = 0.22; scene.add(mountain);
+    // Cabin floor, side walls, panoramic windows and ceiling frame.
+    const cabin = new THREE.Group();
+    scene.add(cabin);
+    addBox(cabin, 5.8, 0.2, 9.2, wood, 0, -0.12, 0);
+    addBox(cabin, 5.55, 0.06, 8.95, woodLight, 0, -0.02, 0, false);
+    addBox(cabin, 0.16, 0.88, 9.0, wood, -2.88, 0.42, 0);
+    addBox(cabin, 0.16, 0.88, 9.0, wood, 2.88, 0.42, 0);
+    for (const x of [-2.87, 2.87]) {
+      addBox(cabin, 0.055, 1.34, 7.25, glass, x, 1.78, 0.05, false);
+      addBox(cabin, 0.13, 0.12, 9.05, woodLight, x, 2.55, 0);
+      for (const z of [-3.72, -1.25, 1.25, 3.72]) addBox(cabin, 0.13, 1.62, 0.13, woodLight, x, 1.77, z);
+      addBox(cabin, 0.14, 0.12, 9.05, woodLight, x, 1.08, 0);
     }
-    addSphere(0.28, mat("#f1ddb5", 0.5), 1.45, 2.48, -4.0);
-    const starMat = new THREE.MeshBasicMaterial({ color: "#e6d6b5" });
-    for (let i = 0; i < 18; i++) {
-      const star = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), starMat);
-      star.position.set(-2.2 + (i * 0.53) % 4.4, 1.45 + (i % 4) * 0.28, -4.02);
-      scene.add(star);
+    addBox(cabin, 5.8, 0.16, 0.18, woodLight, 0, 2.82, -4.45);
+    addBox(cabin, 5.8, 0.16, 0.18, woodLight, 0, 2.82, 4.45);
+    for (const z of [-3, -1.5, 0, 1.5, 3]) addBox(cabin, 5.75, 0.11, 0.12, darkWood, 0, 2.88, z, false);
+
+    // Front windshield and dashboard.
+    addBox(cabin, 5.45, 1.8, 0.1, glass, 0, 1.75, -4.48, false);
+    addBox(cabin, 5.75, 0.16, 0.18, woodLight, 0, 2.72, -4.38);
+    addBox(cabin, 5.75, 0.2, 0.2, woodLight, 0, 0.86, -4.34);
+    addBox(cabin, 5.55, 0.48, 0.58, dark, 0, 0.62, -3.96);
+    addBox(cabin, 5.62, 0.08, 0.62, woodLight, 0, 0.89, -3.96);
+    addBox(cabin, 0.82, 0.035, 0.035, material("#e9b77d", 0.3), 0, 1.02, -3.85, false);
+
+    // Warm ceiling lamps and floor glow.
+    for (const z of [-2.7, 0, 2.7]) {
+      addSphere(cabin, 0.09, material("#f5d5a5", 0.28), 0, 2.64, z);
+      const lamp = new THREE.PointLight("#ffc98b", 13, 4.4);
+      lamp.position.set(0, 2.42, z);
+      scene.add(lamp);
+    }
+    const floorGlow = new THREE.PointLight("#dca878", 5, 4);
+    floorGlow.position.set(0, 0.42, 0.2);
+    scene.add(floorGlow);
+
+    // Two long opposing benches, three passenger places on each side.
+    const makeBench = (x: number, side: "left" | "right") => {
+      const bench = new THREE.Group();
+      bench.position.set(x, 0, 0);
+      cabin.add(bench);
+      addBox(bench, 0.94, 0.22, 5.7, darkWood, 0, 0.38, 0);
+      addBox(bench, 0.88, 0.2, 5.55, sage, 0, 0.56, 0);
+      addBox(bench, 0.2, 1.15, 5.7, woodLight, side === "left" ? -0.42 : 0.42, 1.05, 0);
+      addBox(bench, 0.13, 0.7, 5.25, sageLight, side === "left" ? -0.3 : 0.3, 1.1, 0);
+      addBox(bench, 0.12, 0.23, 5.5, woodLight, side === "left" ? 0.48 : -0.48, 0.78, 0);
+    };
+    makeBench(-2.12, "left");
+    makeBench(2.12, "right");
+
+    // A forward-facing passenger seat completes the seven-seat layout.
+    const frontSeat = new THREE.Group();
+    frontSeat.position.set(1.12, 0, -3.24);
+    cabin.add(frontSeat);
+    addBox(frontSeat, 0.94, 0.2, 0.95, darkWood, 0, 0.42, 0);
+    addBox(frontSeat, 0.86, 0.18, 0.86, sageLight, 0, 0.58, 0.04);
+    addBox(frontSeat, 0.86, 1.0, 0.2, sage, 0, 1.05, 0.38);
+    addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, -0.48, 0.84, 0);
+    addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, 0.48, 0.84, 0);
+
+    // Road and forest outside the windows. The scenery scrolls to simulate an auto journey.
+    const exterior = new THREE.Group();
+    scene.add(exterior);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 70), material("#343d36"));
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(0, -0.03, -35);
+    exterior.add(road);
+    const roadEdgeMat = material("#b7a17e");
+    for (const x of [-3.4, 3.4]) {
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 70), roadEdgeMat);
+      edge.position.set(x, 0.01, -35);
+      exterior.add(edge);
+    }
+    const roadMarks: THREE.Mesh[] = [];
+    const markMat = material("#d8c9a5");
+    for (let i = 0; i < 12; i++) {
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 1.5), markMat);
+      mark.position.set(0, 0.015, -5 - i * 5);
+      mark.userData.baseZ = mark.position.z;
+      exterior.add(mark);
+      roadMarks.push(mark);
+    }
+    const treeGroups: THREE.Group[] = [];
+    const trunkMat = material("#554535");
+    const pineMats = [material("#263d32"), material("#304a3a"), material("#3b5542")];
+    for (let i = 0; i < 24; i++) {
+      const z = -31 + (i % 12) * 3.3;
+      for (const side of [-1, 1]) {
+        const tree = new THREE.Group();
+        tree.position.set(side * (5.1 + (i % 3) * 0.9), 0, z);
+        tree.userData.baseZ = z;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 1.0, 6), trunkMat);
+        trunk.position.y = 0.5;
+        tree.add(trunk);
+        for (let layer = 0; layer < 3; layer++) {
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(0.58 - layer * 0.1, 1.25, 6), pineMats[(i + layer) % pineMats.length]!);
+          crown.position.y = 1.0 + layer * 0.58;
+          tree.add(crown);
+        }
+        exterior.add(tree);
+        treeGroups.push(tree);
+      }
+    }
+    const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), material("#f1dfbb", 0.4));
+    moonDisc.position.set(8, 8, -30);
+    exterior.add(moonDisc);
+    const starMaterial = new THREE.MeshBasicMaterial({ color: "#eadbbd" });
+    for (let i = 0; i < 38; i++) {
+      const star = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), starMaterial);
+      star.position.set(-24 + (i * 13 % 48), 5 + (i * 7 % 15), -27 - (i % 6) * 4);
+      exterior.add(star);
     }
 
-    // Warm cabin lamps.
-    for (const x of [-2.45, 2.45]) {
-      addSphere(0.09, mat("#f5c98e", 0.35), x, 2.45, -2.8);
-      const lamp = new THREE.PointLight("#f3bf7d", 18, 4);
-      lamp.position.set(x, 2.35, -2.55); scene.add(lamp);
+    // Shared scenic pause: a quiet lakeside rest area appears on both sides of the van.
+    const restStop = new THREE.Group();
+    restStop.visible = false;
+    exterior.add(restStop);
+    const lakeMat = new THREE.MeshPhysicalMaterial({ color: "#385b55", roughness: 0.2, metalness: 0.08, transparent: true, opacity: 0.86 });
+    const tentMat = material("#9d8060");
+    const tentTrim = material("#d1b68d");
+    const lanternMat = new THREE.MeshBasicMaterial({ color: "#ffc98b" });
+    for (const side of [-1, 1]) {
+      const lake = new THREE.Mesh(new THREE.PlaneGeometry(18, 24), lakeMat);
+      lake.rotation.x = -Math.PI / 2;
+      lake.position.set(side * 13, -0.035, -24);
+      restStop.add(lake);
+      const shore = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 9), material("#8b795e"));
+      shore.position.set(side * 7.2, 0.0, -19);
+      restStop.add(shore);
+
+      const tent = new THREE.Mesh(new THREE.ConeGeometry(1.15, 1.75, 3), tentMat);
+      tent.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+      tent.position.set(side * 7.1, 0.86, -19.5);
+      restStop.add(tent);
+      addBox(restStop, 1.8, 0.08, 1.8, tentTrim, side * 7.1, 0.08, -19.5, false);
+
+      addBox(restStop, 1.55, 0.12, 0.38, darkWood, side * 5.7, 0.48, -14.4, false);
+      addBox(restStop, 0.12, 0.42, 0.12, woodLight, side * 5.15, 0.22, -14.4, false);
+      addBox(restStop, 0.12, 0.42, 0.12, woodLight, side * 6.25, 0.22, -14.4, false);
+
+      const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), lanternMat);
+      lantern.position.set(side * 6.6, 1.7, -15.8);
+      restStop.add(lantern);
+      const lanternGlow = new THREE.PointLight("#ffc98b", 16, 7);
+      lanternGlow.position.copy(lantern.position);
+      restStop.add(lanternGlow);
+
+      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.7, 6), new THREE.MeshBasicMaterial({ color: "#d87b45" }));
+      fire.position.set(side * 6.2, 0.36, -16.3);
+      restStop.add(fire);
+      const fireGlow = new THREE.PointLight("#f29a59", 18, 6);
+      fireGlow.position.set(side * 6.2, 0.7, -16.3);
+      restStop.add(fireGlow);
     }
 
-    // Woven rug and aisle.
-    const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 4.8), mat("#596c56"));
-    rug.rotation.x = -Math.PI / 2; rug.position.set(0, 0.125, -0.15); scene.add(rug);
-    for (let i = 0; i < 9; i++) addBox(3.8, 0.012, 0.018, mat("#829071"), 0, 0.14, -2.25 + i * 0.52, false);
-
-    const addNameTag = (name: string, x: number, y: number, z: number) => {
+    // Lightweight stylized seated avatars. The local avatar is represented from first-person.
+    const createNameTag = (name: string, color: string) => {
       const canvas = document.createElement("canvas");
-      canvas.width = 512; canvas.height = 128;
-      const context = canvas.getContext("2d");
-      if (!context) return;
-      context.fillStyle = "rgba(24, 37, 31, 0.88)";
-      context.beginPath();
-      context.roundRect(8, 8, 496, 112, 28);
-      context.fill();
-      context.strokeStyle = "rgba(232, 213, 183, 0.72)";
-      context.lineWidth = 4;
-      context.stroke();
-      context.font = "600 42px Arial, sans-serif";
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.fillStyle = "#f1e4cd";
-      const label = name.length > 18 ? name.slice(0, 17) + "…" : name;
-      context.fillText(label, 256, 65, 450);
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.fillStyle = "rgba(28, 42, 34, 0.9)";
+      ctx.beginPath();
+      ctx.roundRect(8, 8, 496, 112, 28);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.font = "600 42px Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#f5ead5";
+      ctx.fillText(name.slice(0, 22), 256, 66, 450);
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace;
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
-      sprite.position.set(x, y, z);
-      sprite.scale.set(1.12, 0.28, 1);
-      scene.add(sprite);
+      sprite.scale.set(1.0, 0.25, 1);
+      return sprite;
     };
-
-    // Seven real seat assemblies, with live participant colours and initials.
-    const seatPositions = [
-      [-1.95, -1.95], [-0.65, -1.95], [0.65, -1.95], [1.95, -1.95],
-      [-1.3, 0.35], [0, 0.35], [1.3, 0.35]
-    ];
-    const seatCount = Math.min(7, Math.max(capacity, participants.length));
-    for (let i = 0; i < seatCount; i++) {
-      const [x, z] = seatPositions[i];
-      const person = participants[i];
-      const upholstery = mat(person?.color ?? "#61715e");
-      addBox(0.94, 0.22, 0.92, woodLight, x, 0.42, z);
-      addBox(0.86, 0.18, 0.82, upholstery, x, 0.61, z + 0.03);
-      addBox(0.86, 1.05, 0.2, green, x, 1.12, z - 0.34);
-      addBox(0.74, 0.83, 0.08, upholstery, x, 1.16, z - 0.22);
-      addBox(0.13, 0.7, 0.72, woodLight, x - 0.5, 0.86, z + 0.02);
-      addBox(0.13, 0.7, 0.72, woodLight, x + 0.5, 0.86, z + 0.02);
-      if (person) {
-        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.38, 4, 8), mat(person.color));
-        body.position.set(x, 1.25, z + 0.02); body.castShadow = true; scene.add(body);
-        addSphere(0.19, mat("#d5b99a"), x, 1.72, z - 0.02);
-        addNameTag(person.name, x, 2.12, z - 0.02);
-      } else {
-        const cushion = addSphere(0.13, mat("#d4c4a5"), x, 1.48, z - 0.02);
-        cushion.scale.set(1, 0.35, 0.35);
+    const avatarGroups: Array<{ id: string; group: THREE.Group; wavingArm: THREE.Group }> = [];
+    participants.forEach((person, index) => {
+      const seat = SEATS[person.seatIndex ?? index];
+      if (!seat || person.id === currentParticipantId) return;
+      const avatar = new THREE.Group();
+      avatar.position.set(seat.x, 0, seat.z);
+      avatar.rotation.y = seat.yaw;
+      const appearance = person.avatar ?? { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: person.color, hairStyle: "short" as const };
+      const skin = material(appearance.skinTone);
+      const outfit = material(appearance.outfitColor);
+      const hair = material(appearance.hairColor);
+      if (person.connected === false) {
+        for (const layer of [skin, outfit, hair]) {
+          layer.transparent = true;
+          layer.opacity = 0.42;
+        }
       }
-    }
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.48, 4, 8), outfit);
+      torso.position.set(0, 1.18, 0);
+      avatar.add(torso);
+      const wavingArm = new THREE.Group();
+      wavingArm.position.set(0.29, 1.42, 0);
+      const wavingSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 3, 8), outfit);
+      wavingSleeve.position.y = -0.23;
+      wavingArm.add(wavingSleeve);
+      avatar.add(wavingArm);
+      const restingArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 3, 8), outfit);
+      restingArm.position.set(-0.29, 1.19, 0);
+      avatar.add(restingArm);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), skin);
+      head.position.set(0, 1.82, 0);
+      avatar.add(head);
+      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.225, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
+      hairCap.position.set(0, 1.88, 0);
+      avatar.add(hairCap);
+      if (appearance.hairStyle === "long") {
+        const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.42, 4, 8), hair);
+        backHair.position.set(0, 1.55, 0.13);
+        avatar.add(backHair);
+      } else if (appearance.hairStyle === "curly") {
+        for (const [x, y, z] of [[-0.16, 2.0, 0], [-0.08, 2.07, 0.04], [0, 2.09, 0.02], [0.09, 2.06, 0.03], [0.17, 1.99, 0]] as [number, number, number][]) {
+          const curl = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), hair);
+          curl.position.set(x, y, z);
+          avatar.add(curl);
+        }
+      }
+      const eyeMat = material("#332c28", 0.5);
+      for (const offset of [-0.07, 0.07]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), eyeMat);
+        eye.position.set(offset, 1.84, -0.205);
+        avatar.add(eye);
+      }
+      const legMat = material(person.color);
+      for (const offset of [-0.15, 0.15]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.68), legMat);
+        leg.position.set(offset, 0.75, -0.34);
+        avatar.add(leg);
+      }
+      const tag = createNameTag(person.connected === false ? `${person.name} · reconnecting` : person.name, appearance.outfitColor);
+      if (tag) {
+        tag.position.set(0, 2.28, 0);
+        avatar.add(tag);
+      }
+      avatarGroups.push({ id: person.id, group: avatar, wavingArm });
+      scene.add(avatar);
+    });
 
-    // Small front console, dashboard and a softly glowing emblem.
-    addBox(1.8, 0.55, 0.65, dark, 0, 0.55, 3.0);
-    addBox(1.9, 0.09, 0.7, woodLight, 0, 0.85, 2.98);
-    addSphere(0.12, mat("#e3b47d", 0.4), 0, 1.0, 2.95);
+    // First-person legs and hands provide a sense of sitting in the assigned seat.
+    const selfBody = new THREE.Group();
+    selfBody.position.set(mySeat.x, 0, mySeat.z);
+    selfBody.rotation.y = mySeat.yaw;
+    scene.add(selfBody);
+    const selfCloth = material(myAppearance.outfitColor);
+    const selfShoes = material("#352f29");
+    let selfWaveHand: THREE.Mesh | null = null;
+    for (const offset of [-0.17, 0.17]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.17, 0.78), selfCloth);
+      leg.position.set(offset, 0.42, -0.36);
+      selfBody.add(leg);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.24), selfShoes);
+      shoe.position.set(offset, 0.34, -0.78);
+      selfBody.add(shoe);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), material(myAppearance.skinTone));
+      hand.position.set(offset * 1.9, 0.7, 0.12);
+      selfBody.add(hand);
+      if (offset > 0) selfWaveHand = hand;
+    }
 
     const resize = () => {
       const width = Math.max(1, mount.clientWidth);
       const height = Math.max(1, mount.clientHeight);
-      camera.aspect = width / height; camera.updateProjectionMatrix();
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
     };
+    const resetView = () => {
+      view.yaw = homeYaw;
+      view.pitch = homePitch;
+      camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
+    };
+    resetRef.current = resetView;
+    const onPointerDown = (event: PointerEvent) => {
+      view.dragging = true;
+      view.pointerX = event.clientX;
+      view.pointerY = event.clientY;
+      mount.focus();
+      mount.setPointerCapture(event.pointerId);
+      setLooking(true);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (!view.dragging) return;
+      const dx = event.clientX - view.pointerX;
+      const dy = event.clientY - view.pointerY;
+      view.pointerX = event.clientX;
+      view.pointerY = event.clientY;
+      view.yaw = THREE.MathUtils.clamp(view.yaw - dx * 0.0042, homeYaw - 2.55, homeYaw + 2.55);
+      view.pitch = THREE.MathUtils.clamp(view.pitch - dy * 0.0034, -0.78, 0.9);
+      camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
+    };
+    const onPointerUp = () => {
+      view.dragging = false;
+      setLooking(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      const step = 0.075;
+      if (event.key === "ArrowLeft") view.yaw = THREE.MathUtils.clamp(view.yaw + step, homeYaw - 2.55, homeYaw + 2.55);
+      else if (event.key === "ArrowRight") view.yaw = THREE.MathUtils.clamp(view.yaw - step, homeYaw - 2.55, homeYaw + 2.55);
+      else if (event.key === "ArrowUp") view.pitch = THREE.MathUtils.clamp(view.pitch + step, -0.78, 0.9);
+      else if (event.key === "ArrowDown") view.pitch = THREE.MathUtils.clamp(view.pitch - step, -0.78, 0.9);
+      else return;
+      event.preventDefault();
+      camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
+    };
+
+    mount.addEventListener("pointerdown", onPointerDown);
+    mount.addEventListener("pointermove", onPointerMove);
+    mount.addEventListener("pointerup", onPointerUp);
+    mount.addEventListener("pointercancel", onPointerUp);
+    mount.addEventListener("keydown", onKeyDown);
+    mount.tabIndex = 0;
     const observer = new ResizeObserver(resize);
-    observer.observe(mount); resize();
-    renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+    observer.observe(mount);
+    resize();
+    camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
+
+    renderer.setAnimationLoop((time) => {
+      const startedAt = journeyStartedAtRef.current;
+      if (startedAt) {
+        // All clients derive route phase and scenery offset from the same server timestamp.
+        const elapsed = Math.max(0, (Date.now() - startedAt) / 1000);
+        const cycleTime = elapsed % 100;
+        const completedCycles = Math.floor(elapsed / 100);
+        const totalDrivingTime = completedCycles * 80 + Math.min(cycleTime, 80);
+        const driving = cycleTime < 80;
+        restStop.visible = !driving;
+        for (const tree of treeGroups) {
+          const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
+          tree.position.z = ((baseZ + totalDrivingTime * 2.2 + 31) % 39 + 39) % 39 - 31;
+        }
+        for (const mark of roadMarks) {
+          const baseZ = Number(mark.userData.baseZ ?? mark.position.z);
+          mark.position.z = ((baseZ + totalDrivingTime * 8 + 63) % 60 + 60) % 60 - 63;
+        }
+        camera.position.x = mySeat.x + (driving ? Math.sin(elapsed * 1.25) * 0.012 : 0);
+        camera.position.y = 1.48 + (driving ? Math.sin(elapsed * 2.1) * 0.007 : 0);
+        camera.position.z = mySeat.z + (driving ? Math.cos(elapsed * 1.05) * 0.008 : 0);
+      } else {
+        restStop.visible = false;
+        camera.position.set(mySeat.x, 1.48, mySeat.z);
+      }
+      const now = Date.now();
+      avatarGroups.forEach(({ id, group, wavingArm }, index) => {
+        group.position.y = Math.sin(time * 0.0012 + index) * 0.012;
+        const gesture = gesturesRef.current[id];
+        const elapsed = gesture ? now - gesture.startedAt : Number.POSITIVE_INFINITY;
+        wavingArm.rotation.z = gesture?.gesture === "wave" && elapsed >= 0 && elapsed < 1900
+          ? Math.PI + Math.sin(elapsed * 0.018) * 0.28
+          : 0;
+      });
+      const selfGesture = gesturesRef.current[currentParticipantId];
+      const selfElapsed = selfGesture ? now - selfGesture.startedAt : Number.POSITIVE_INFINITY;
+      if (selfWaveHand) {
+        const waving = selfGesture?.gesture === "wave" && selfElapsed >= 0 && selfElapsed < 1900;
+        selfWaveHand.position.y = waving ? 1.25 + Math.sin(selfElapsed * 0.018) * 0.1 : 0.7;
+        selfWaveHand.position.z = waving ? -0.12 : 0.12;
+      }
+      renderer.render(scene, camera);
+    });
 
     return () => {
-      observer.disconnect(); renderer.setAnimationLoop(null); controls.dispose();
-      scene.traverse(object => {
-        if (object instanceof THREE.Mesh) object.geometry.dispose();
+      observer.disconnect();
+      renderer.setAnimationLoop(null);
+      mount.removeEventListener("pointerdown", onPointerDown);
+      mount.removeEventListener("pointermove", onPointerMove);
+      mount.removeEventListener("pointerup", onPointerUp);
+      mount.removeEventListener("pointercancel", onPointerUp);
+      mount.removeEventListener("keydown", onKeyDown);
+      resetRef.current = null;
+      const geometries = new Set<THREE.BufferGeometry>();
+      const materials = new Set<THREE.Material>();
+      const textures = new Set<THREE.Texture>();
+      scene.traverse((object) => {
         if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) {
-          const materials = Array.isArray(object.material) ? object.material : [object.material];
-          materials.forEach(material => {
-            if ("map" in material && material.map instanceof THREE.Texture) material.map.dispose();
-            material.dispose();
+          if ("geometry" in object && object.geometry instanceof THREE.BufferGeometry) geometries.add(object.geometry);
+          const list = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+          list.forEach((mat) => {
+            materials.add(mat);
+            if ("map" in mat && mat.map instanceof THREE.Texture) textures.add(mat.map);
           });
         }
       });
+      geometries.forEach((geometry) => geometry.dispose());
+      textures.forEach((texture) => texture.dispose());
+      materials.forEach((mat) => mat.dispose());
       renderer.dispose();
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
-      controlsRef.current = null; cameraRef.current = null;
     };
-  }, [participantKey, capacity]);
+  }, [participantKey, capacity, currentParticipantId]);
 
-  function zoom(factor: number) {
-    const camera = cameraRef.current;
-    const controls = controlsRef.current;
-    if (!camera || !controls) return;
-    const direction = camera.position.clone().sub(controls.target);
-    camera.position.copy(controls.target).add(direction.multiplyScalar(factor));
-    controls.update();
-  }
-  function resetView() {
-    const camera = cameraRef.current;
-    const controls = controlsRef.current;
-    if (!camera || !controls) return;
-    camera.position.set(0, 3.7, 9.5);
-    controls.target.set(0, 1.25, -0.5);
-    controls.update();
-  }
-
-  return <section className="van3d-shell" aria-label="Interactive three-dimensional van interior">
-    <div className="van3d-topline"><span><i /> NIGHT DRIVE · VAN INTERIOR</span><span>DRAG TO LOOK AROUND</span></div>
-    <div className="van3d-viewport" ref={mountRef} role="img" aria-label="Three-dimensional van cabin with seats, warm lamps and a moonlit mountain view.">{webglUnavailable && <div className="van3d-fallback">This device cannot display the 3D cabin. You can still chat and share videos with your group.</div>}</div>
-    <div className="van3d-controls">
-      <button type="button" aria-label="Zoom out" onClick={() => zoom(1.12)}>−</button>
-      <button type="button" aria-label="Reset view" onClick={resetView}>↺</button>
-      <button type="button" aria-label="Zoom in" onClick={() => zoom(0.89)}>＋</button>
-    </div>
-    <div className="van3d-caption"><span>{count}/{capacity} SEATS FILLED</span><span>✦ A LITTLE SPACE TO BE TOGETHER</span></div>
-  </section>;
+  return (
+    <section className="van3d-shell" aria-label="First-person van journey">
+      <div className="van3d-viewport" ref={mountRef} aria-label="Drag to look around the van cabin" role="application">
+        {webglUnavailable && (
+          <div className="van3d-fallback">
+            <strong>3D view is unavailable on this device.</strong>
+            <span>You can still chat and share videos with your group.</span>
+          </div>
+        )}
+        <div className="van3d-vignette" aria-hidden="true" />
+        <div className="van3d-hud">
+          <span className={`van3d-live ${journeyPhase === "LAKESIDE REST STOP" ? "resting" : ""}`}><i /> {journeyPhase}</span>
+          <span>{count}/{capacity} TRAVELERS</span>
+        </div>
+        <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK AROUND"}</div>
+        <button className="van3d-reset" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => resetRef.current?.()} aria-label="Reset first-person view">↺</button>
+      </div>
+      <div className="van3d-caption">
+        <span>✦ A LITTLE SPACE TO BE TOGETHER</span>
+        <span>FIRST-PERSON JOURNEY</span>
+      </div>
+    </section>
+  );
 }

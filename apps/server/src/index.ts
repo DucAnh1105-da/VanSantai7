@@ -38,14 +38,22 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 1e6,
 });
 
-type Participant = { id: string; name: string; color: string; isOwner: boolean; joinedAt: number };
+type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
+type Participant = { id: string; sessionId: string; seatIndex: number; name: string; color: string; avatar: AvatarAppearance; isOwner: boolean; connected: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
-type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; createdAt: number; updatedAt: number };
+type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; journeyStartedAt?: number; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
 const palette = ["#F4A261", "#8ECAE6", "#B8C0FF", "#A7C957", "#F28482", "#CDB4DB", "#FFD166"];
+const avatarSkinTones = ["#f2c9a5", "#d8b99a", "#b9815d", "#754c38"];
+const avatarHairColors = ["#30251f", "#6b4936", "#b98b4b", "#202d37"];
+const avatarOutfitColors = ["#536b57", "#ad775e", "#5c7180", "#b49a70", "#7d6a9f", "#d17c65"];
+const avatarHairStyles = ["short", "curly", "long"] as const;
+const defaultAvatar: AvatarAppearance = { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: "#536b57", hairStyle: "short" };
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
+const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const disconnectTimerKey = (code: string, sessionId: string) => `${code}:${sessionId}`;
 
 function makeCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -61,12 +69,27 @@ function createUniqueCode(): string {
 function cleanName(value: unknown): string {
   return String(value ?? "Guest").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_NAME_LENGTH) || "Guest";
 }
+function cleanSessionId(value: unknown): string {
+  const sessionId = String(value ?? "").trim();
+  return /^[A-Za-z0-9_-]{12,80}$/.test(sessionId) ? sessionId : randomUUID();
+}
+function cleanAvatar(value: unknown): AvatarAppearance {
+  const candidate = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
+  const pick = (input: unknown, allowed: readonly string[], fallback: string) =>
+    typeof input === "string" && allowed.includes(input) ? input : fallback;
+  return {
+    skinTone: pick(candidate.skinTone, avatarSkinTones, defaultAvatar.skinTone),
+    hairColor: pick(candidate.hairColor, avatarHairColors, defaultAvatar.hairColor),
+    outfitColor: pick(candidate.outfitColor, avatarOutfitColors, defaultAvatar.outfitColor),
+    hairStyle: pick(candidate.hairStyle, avatarHairStyles, defaultAvatar.hairStyle) as AvatarAppearance["hairStyle"],
+  };
+}
 function roomSnapshot(room: Room) {
   return {
     code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
-    participants: [...room.participants.values()].map(({ id, name, color, isOwner }) => ({ id, name, color, isOwner })),
+    participants: [...room.participants.values()].sort((a, b) => a.seatIndex - b.seatIndex).map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => ({ id, seatIndex, name, color, avatar, isOwner, connected })),
     musicControllerIds: [...room.musicControllerIds],
-    messages: room.messages.slice(-60), videoId: room.videoId,
+    messages: room.messages.slice(-60), videoId: room.videoId, journeyStartedAt: room.journeyStartedAt,
   };
 }
 function allowEvent(socket: Socket, event: string, limit: number, windowMs = 10_000): boolean {
@@ -88,6 +111,12 @@ function leaveRoom(socket: Socket) {
   socketRoom.delete(socket.id);
   socket.leave(code);
   if (!room) return;
+  const departing = room.participants.get(socket.id);
+  if (departing) {
+    const timer = disconnectTimers.get(disconnectTimerKey(code, departing.sessionId));
+    if (timer) clearTimeout(timer);
+    disconnectTimers.delete(disconnectTimerKey(code, departing.sessionId));
+  }
   room.participants.delete(socket.id);
   room.musicControllerIds.delete(socket.id);
   room.updatedAt = Date.now();
@@ -96,12 +125,14 @@ function leaveRoom(socket: Socket) {
     return;
   }
   if (room.ownerId === socket.id) {
-    const nextOwner = room.participants.values().next().value as Participant | undefined;
+    const nextOwner = [...room.participants.values()].sort((a, b) => a.seatIndex - b.seatIndex).find((person) => person.connected);
     if (nextOwner) {
       room.ownerId = nextOwner.id;
       nextOwner.isOwner = true;
       room.musicControllerIds.add(nextOwner.id);
       io.to(code).emit("room:host-changed", { participantId: nextOwner.id });
+    } else {
+      room.ownerId = "";
     }
   }
   io.to(code).emit("room:state", roomSnapshot(room));
@@ -109,15 +140,54 @@ function leaveRoom(socket: Socket) {
 function fail(callback: Ack | undefined, error: string) {
   callback?.({ ok: false, error });
 }
+function markDisconnected(socket: Socket) {
+  const code = socketRoom.get(socket.id);
+  if (!code) return;
+  const room = rooms.get(code);
+  const participant = room?.participants.get(socket.id);
+  socketRoom.delete(socket.id);
+  socket.leave(code);
+  if (!room || !participant) return;
+  participant.connected = false;
+  room.updatedAt = Date.now();
+
+  const existingTimer = disconnectTimers.get(disconnectTimerKey(code, participant.sessionId));
+  if (existingTimer) clearTimeout(existingTimer);
+  const timer = setTimeout(() => {
+    const currentRoom = rooms.get(code);
+    const stale = currentRoom?.participants.get(socket.id);
+    if (!currentRoom || !stale || stale.connected) return;
+    currentRoom.participants.delete(socket.id);
+    currentRoom.musicControllerIds.delete(socket.id);
+    disconnectTimers.delete(disconnectTimerKey(code, stale.sessionId));
+    if (currentRoom.ownerId === socket.id) {
+      const nextOwner = [...currentRoom.participants.values()].sort((a, b) => a.seatIndex - b.seatIndex).find((person) => person.connected);
+      if (nextOwner) {
+        currentRoom.ownerId = nextOwner.id;
+        nextOwner.isOwner = true;
+        currentRoom.musicControllerIds.add(nextOwner.id);
+        io.to(code).emit("room:host-changed", { participantId: nextOwner.id });
+      } else {
+        currentRoom.ownerId = "";
+      }
+    }
+    currentRoom.updatedAt = Date.now();
+    if (currentRoom.participants.size === 0) rooms.delete(code);
+    else io.to(code).emit("room:state", roomSnapshot(currentRoom));
+  }, 15_000);
+  timer.unref();
+  disconnectTimers.set(disconnectTimerKey(code, participant.sessionId), timer);
+  io.to(code).emit("room:state", roomSnapshot(room));
+}
 
 io.on("connection", (socket) => {
-  socket.on("room:create", (payload: { name?: string } = {}, callback?: Ack) => {
+  socket.on("room:create", (payload: { name?: string; sessionId?: string; avatar?: unknown } = {}, callback?: Ack) => {
     if (!allowEvent(socket, "room:create", 5)) return fail(callback, "Please wait before creating another room.");
     leaveRoom(socket);
     const code = createUniqueCode();
     const now = Date.now();
     const participant: Participant = {
-      id: socket.id, name: cleanName(payload.name), color: palette[0], isOwner: true, joinedAt: now,
+      id: socket.id, sessionId: cleanSessionId(payload.sessionId), seatIndex: 0, name: cleanName(payload.name), color: palette[0], avatar: cleanAvatar(payload.avatar), isOwner: true, connected: true, joinedAt: now,
     };
     const room: Room = {
       code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(),
@@ -129,21 +199,49 @@ io.on("connection", (socket) => {
     callback?.({ ok: true, room: roomSnapshot(room) });
   });
 
-  socket.on("room:join", (payload: { code?: string; name?: string } = {}, callback?: Ack) => {
+  socket.on("room:join", (payload: { code?: string; name?: string; sessionId?: string; avatar?: unknown } = {}, callback?: Ack) => {
     if (!allowEvent(socket, "room:join", 10)) return fail(callback, "Too many join attempts. Please wait.");
     const code = String(payload.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
     const room = rooms.get(code);
     if (!room) return fail(callback, "Room not found. Check the code and try again.");
+    const sessionId = cleanSessionId(payload.sessionId);
+    const previousParticipant = [...room.participants.values()].find(
+      (participant) => participant.id === socket.id || participant.sessionId === sessionId,
+    );
+    if (previousParticipant?.id === socket.id && socketRoom.get(socket.id) === code) {
+      return callback?.({ ok: true, room: roomSnapshot(room) });
+    }
+    if (previousParticipant) {
+      const wasOwner = room.ownerId === previousParticipant.id;
+      const hadMusicPermission = room.musicControllerIds.delete(previousParticipant.id);
+      const timer = disconnectTimers.get(disconnectTimerKey(code, sessionId));
+      if (timer) clearTimeout(timer);
+      disconnectTimers.delete(disconnectTimerKey(code, sessionId));
+      room.participants.delete(previousParticipant.id);
+      socketRoom.delete(previousParticipant.id);
+      const previousSocket = io.sockets.sockets.get(previousParticipant.id);
+      previousSocket?.leave(code);
+      previousSocket?.disconnect(true);
+      if (wasOwner) room.ownerId = socket.id;
+      if (hadMusicPermission) room.musicControllerIds.add(socket.id);
+    }
     if (room.participants.size >= MAX_PARTICIPANTS && !room.participants.has(socket.id)) {
       return fail(callback, "This van is full (7/7).");
     }
     leaveRoom(socket);
     const target = rooms.get(code);
     if (!target) return fail(callback, "Room is no longer available. Please try again.");
-    if (target.participants.size >= MAX_PARTICIPANTS) return fail(callback, "This van is full (7/7).");
+    if (target.participants.size >= MAX_PARTICIPANTS && !target.participants.has(socket.id)) {
+      return fail(callback, "This van is full (7/7).");
+    }
+    if (!target.ownerId) target.ownerId = socket.id;
+    const occupiedSeats = new Set([...target.participants.values()].map((person) => person.seatIndex));
+    const availableSeat = Array.from({ length: MAX_PARTICIPANTS }, (_value, index) => index).find((index) => !occupiedSeats.has(index)) ?? 0;
     const participant: Participant = {
-      id: socket.id, name: cleanName(payload.name),
-      color: palette[target.participants.size % palette.length], isOwner: false, joinedAt: Date.now(),
+      id: socket.id, sessionId, seatIndex: previousParticipant?.seatIndex ?? availableSeat, name: cleanName(payload.name),
+      color: previousParticipant?.color ?? palette[target.participants.size % palette.length],
+      avatar: previousParticipant?.avatar ?? cleanAvatar(payload.avatar),
+      isOwner: target.ownerId === socket.id, connected: true, joinedAt: previousParticipant?.joinedAt ?? Date.now(),
     };
     target.participants.set(socket.id, participant);
     target.updatedAt = Date.now();
@@ -151,6 +249,48 @@ io.on("connection", (socket) => {
     socket.join(code);
     io.to(code).emit("room:state", roomSnapshot(target));
     callback?.({ ok: true, room: roomSnapshot(target) });
+  });
+
+  socket.on("journey:start", (_payload: object = {}, callback?: Ack) => {
+    if (!allowEvent(socket, "journey:start", 3)) return fail(callback, "Please wait before starting the journey again.");
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || !room.participants.has(socket.id)) return fail(callback, "Join a van before starting its journey.");
+    if (room.ownerId !== socket.id) return fail(callback, "Only the host can start the shared journey.");
+    if (!room.journeyStartedAt) {
+      room.journeyStartedAt = Date.now();
+      room.updatedAt = Date.now();
+      io.to(code!).emit("room:state", roomSnapshot(room));
+    }
+    callback?.({ ok: true, room: roomSnapshot(room) });
+  });
+
+  socket.on("seat:change", (payload: { seatIndex?: number } = {}, callback?: Ack) => {
+    if (!allowEvent(socket, "seat:change", 5)) return fail(callback, "Please wait before changing seats again.");
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    const participant = room?.participants.get(socket.id);
+    if (!room || !participant) return fail(callback, "Join a van before changing seats.");
+    const seatIndex = payload.seatIndex;
+    if (!Number.isInteger(seatIndex) || seatIndex! < 0 || seatIndex! >= MAX_PARTICIPANTS) {
+      return fail(callback, "Choose a valid seat.");
+    }
+    const occupant = [...room.participants.values()].find((person) => person.seatIndex === seatIndex && person.id !== socket.id);
+    if (occupant) return fail(callback, "That seat is already occupied.");
+    participant.seatIndex = seatIndex!;
+    room.updatedAt = Date.now();
+    io.to(code!).emit("room:state", roomSnapshot(room));
+    callback?.({ ok: true, room: roomSnapshot(room) });
+  });
+
+  socket.on("avatar:gesture", (payload: { gesture?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
+    if (!allowEvent(socket, "avatar:gesture", 5)) return callback?.({ ok: false, error: "Please wait before sending another gesture." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van before using gestures." });
+    if (payload.gesture !== "wave") return callback?.({ ok: false, error: "That gesture is not available." });
+    io.to(code!).emit("avatar:gesture", { participantId: socket.id, gesture: "wave", startedAt: Date.now() });
+    callback?.({ ok: true });
   });
 
   socket.on("chat:send", (payload: { text?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
@@ -204,7 +344,7 @@ io.on("connection", (socket) => {
 
   socket.on("room:leave", () => leaveRoom(socket));
   socket.on("disconnect", () => {
-    leaveRoom(socket);
+    markDisconnected(socket);
     for (const key of rateBuckets.keys()) if (key.startsWith(`${socket.id}:`)) rateBuckets.delete(key);
   });
 });
@@ -215,6 +355,9 @@ const cleanup = setInterval(() => {
     if (room.participants.size === 0 || now - room.updatedAt > ROOM_TTL_MS) {
       for (const participant of room.participants.values()) {
         socketRoom.delete(participant.id);
+        const timer = disconnectTimers.get(disconnectTimerKey(code, participant.sessionId));
+        if (timer) clearTimeout(timer);
+        disconnectTimers.delete(disconnectTimerKey(code, participant.sessionId));
         io.sockets.sockets.get(participant.id)?.leave(code);
       }
       rooms.delete(code);

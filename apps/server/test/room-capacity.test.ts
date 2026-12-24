@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { io, type Socket } from "socket.io-client";
 import { after, before, test } from "node:test";
 
-type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; participants: Array<{ id: string; name: string; isOwner: boolean }> } };
+type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; participants: Array<{ id: string; seatIndex?: number; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string } }> } };
 const sockets: Socket[] = [];
 let serverProcess: ChildProcess;
 let baseUrl = "";
@@ -99,10 +99,119 @@ test("room capacity is seven participants total, including the owner", async () 
   const ownerTransfer = new Promise<Ack["room"]>(resolve => {
     guests[0]!.once("room:state", resolve);
   });
-  owner.disconnect();
+  owner.emit("room:leave");
   const afterOwnerLeaves = await ownerTransfer;
   assert.equal(afterOwnerLeaves?.count, 6);
   assert.equal(afterOwnerLeaves?.participants[0]?.isOwner, true);
+});
+
+test("only the host can start a shared journey and the server timestamp reaches guests", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Journey host" });
+  assert.equal(created.ok, true);
+  const code = created.room!.code;
+  assert.equal(created.room?.journeyStartedAt, undefined);
+
+  const joined = await ack(guest, "room:join", { code, name: "Passenger" });
+  assert.equal(joined.ok, true);
+
+  const denied = await ack(guest, "journey:start", {});
+  assert.equal(denied.ok, false);
+  assert.match(denied.error ?? "", /host/i);
+
+  const guestState = new Promise<Ack["room"]>(resolve => guest.once("room:state", resolve));
+  const started = await ack(host, "journey:start", {});
+  assert.equal(started.ok, true);
+  assert.ok(started.room?.journeyStartedAt);
+  const broadcast = await guestState;
+  assert.equal(broadcast?.journeyStartedAt, started.room?.journeyStartedAt);
+});
+
+test("a refreshed host reclaims the same seat without losing ownership", async () => {
+  const sessionId = "stable-host-session-123";
+  const oldHost = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(oldHost, "room:create", { name: "Host", sessionId });
+  assert.equal(created.ok, true);
+  const code = created.room!.code;
+  const originalHostSeat = created.room?.participants.find((person) => person.name === "Host")?.seatIndex;
+  const joined = await ack(guest, "room:join", { code, name: "Guest", sessionId: "stable-guest-session-456" });
+  assert.equal(joined.ok, true);
+
+  const disconnectedState = new Promise<Ack["room"]>(resolve => guest.once("room:state", resolve));
+  oldHost.disconnect();
+  const offlineRoom = await disconnectedState;
+  assert.equal(offlineRoom?.count, 2);
+  assert.equal(offlineRoom?.participants.find((person) => person.name === "Host")?.connected, false);
+
+  const refreshedHost = await connectClient();
+  const recovered = await ack(refreshedHost, "room:join", { code, name: "Host", sessionId });
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.room?.count, 2);
+  const owner = recovered.room?.participants.find((person) => person.isOwner);
+  assert.equal(owner?.id, refreshedHost.id);
+  assert.equal(owner?.name, "Host");
+  assert.equal(owner?.seatIndex, originalHostSeat);
+  assert.equal(recovered.room?.participants.find((person) => person.name === "Guest")?.seatIndex, 1);
+  assert.equal(oldHost.connected, false);
+});
+
+test("avatar appearance is validated and shared with room participants", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", {
+    name: "Styled host",
+    sessionId: "styled-host-session-123",
+    avatar: { skinTone: "#754c38", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "curly" },
+  });
+  assert.equal(created.ok, true);
+  assert.deepEqual(created.room?.participants[0]?.avatar, {
+    skinTone: "#754c38", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "curly",
+  });
+
+  const joined = await ack(guest, "room:join", {
+    code: created.room!.code,
+    name: "Unusual guest",
+    sessionId: "styled-guest-session-456",
+    avatar: { skinTone: "not-a-color", hairColor: "#30251f", outfitColor: "#536b57", hairStyle: "injected" },
+  });
+  assert.equal(joined.ok, true);
+  assert.deepEqual(joined.room?.participants.find((person) => person.name === "Unusual guest")?.avatar, {
+    skinTone: "#d8b99a", hairColor: "#30251f", outfitColor: "#536b57", hairStyle: "short",
+  });
+});
+
+test("passengers can change to an available seat but cannot take an occupied seat", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Host" });
+  const code = created.room!.code;
+  const joined = await ack(guest, "room:join", { code, name: "Guest" });
+  assert.equal(joined.ok, true);
+  assert.equal(joined.room?.participants.find((person) => person.name === "Guest")?.seatIndex, 1);
+
+  const occupied = await ack(guest, "seat:change", { seatIndex: 0 });
+  assert.equal(occupied.ok, false);
+  const moved = await ack(guest, "seat:change", { seatIndex: 4 });
+  assert.equal(moved.ok, true);
+  assert.equal(moved.room?.participants.find((person) => person.name === "Guest")?.seatIndex, 4);
+});
+
+test("a passenger wave gesture is broadcast with the sender identity", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Host" });
+  assert.equal(created.ok, true);
+  const joined = await ack(guest, "room:join", { code: created.room!.code, name: "Guest" });
+  assert.equal(joined.ok, true);
+
+  const hostNotice = new Promise<{ participantId: string; gesture: string }>(resolve => host.once("avatar:gesture", resolve));
+  const sent = await ack(guest, "avatar:gesture", { gesture: "wave" });
+  assert.equal(sent.ok, true);
+  const event = await hostNotice;
+  assert.equal(event.participantId, guest.id);
+  assert.equal(event.gesture, "wave");
 });
 
 test("chat rate limit rejects bursts without dropping room membership", async () => {
