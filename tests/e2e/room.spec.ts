@@ -8,7 +8,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     const page = await browser.newPage();
     pages.push(page);
     // The server-flow E2E does not test GPU rendering; keep WebGL contexts out of CI.
-    await page.route(/fonts\\.(googleapis|gstatic)\\.com/, route => route.abort());
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, route => route.abort());
     await page.addInitScript(() => {
       const originalGetContext = HTMLCanvasElement.prototype.getContext;
       Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
@@ -69,6 +69,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(host.locator(".member-count")).toHaveText("2/7");
     await expect(host.locator(".van3d-live")).toContainText("ON THE ROAD");
     await expect(host.locator(".music-permissions")).toBeVisible();
+    console.log("E2E: host recovered after refresh");
     await expect(host.locator("iframe[title=\"Shared YouTube video\"]")).toHaveAttribute("src", /dQw4w9WgXcQ/);
 
     await host.getByPlaceholder("Send a little something…").fill("Back after refresh");
