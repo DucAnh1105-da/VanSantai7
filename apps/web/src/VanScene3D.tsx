@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { PointerEvent } from "react";
+import "./VanScene3D.css";
 
 type Person = { id: string; name: string; color: string; isOwner: boolean };
 type Props = { participants: Person[]; capacity: number; count: number };
@@ -30,7 +31,7 @@ export default function VanScene3D({ participants, capacity, count }: Props) {
   const seats = Array.from({ length: capacity }, (_, index) => participants[index] ?? null);
   return <section className="van3d-shell" aria-label="Interactive three-dimensional van interior">
     <div className="van3d-topline"><span><i /> NIGHT DRIVE · VAN INTERIOR</span><span>DRAG TO LOOK AROUND</span></div>
-    <div className="van3d-viewport" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onWheel={event => setZoom(value => Math.max(.82, Math.min(1.18, value - event.deltaY * .0005)))} role="img" aria-label="Drag to rotate the cozy van interior">
+    <div className="van3d-viewport" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onWheel={event => setZoom(value => Math.max(.82, Math.min(1.18, value - event.deltaY * .0005)))} role="group" aria-label="Interactive three-dimensional van interior. Drag to rotate the view.">
       <div className="van3d-world" style={{ transform: `translate(-50%, -48%) scale(${zoom}) rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)` }}>
         <div className="van3d-backwall">
           <div className="van3d-window"><div className="van3d-moon" /><div className="van3d-horizon" /><div className="van3d-mountain mountain-a" /><div className="van3d-mountain mountain-b" /><div className="van3d-pines" /></div>
