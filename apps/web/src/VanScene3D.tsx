@@ -518,7 +518,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         firefly.position.x = Number(firefly.userData.baseX) + Math.sin(phase) * 0.18;
         firefly.position.y = Number(firefly.userData.baseY) + Math.sin(phase * 1.3) * 0.22;
         firefly.position.z = Number(firefly.userData.baseZ) + Math.cos(phase * 0.7) * 0.16;
-        (firefly.material as THREE.MeshBasicMaterial).opacity = 0.48 + (Math.sin(phase * 1.8) + 1) * 0.2;
+        firefly.scale.setScalar(0.72 + (Math.sin(phase * 1.8) + 1) * 0.22);
       });
       const now = Date.now();
       avatarGroups.forEach(({ id, group, wavingArm }, index) => {
