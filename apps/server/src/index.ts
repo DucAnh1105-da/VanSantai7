@@ -38,7 +38,7 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 1e6,
 });
 
-type Participant = { id: string; name: string; color: string; isOwner: boolean; joinedAt: number };
+type Participant = { id: string; sessionId: string; name: string; color: string; isOwner: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; journeyStartedAt?: number; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
@@ -60,6 +60,10 @@ function createUniqueCode(): string {
 }
 function cleanName(value: unknown): string {
   return String(value ?? "Guest").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_NAME_LENGTH) || "Guest";
+}
+function cleanSessionId(value: unknown): string {
+  const sessionId = String(value ?? "").trim();
+  return /^[A-Za-z0-9_-]{12,80}$/.test(sessionId) ? sessionId : randomUUID();
 }
 function roomSnapshot(room: Room) {
   return {
@@ -111,13 +115,13 @@ function fail(callback: Ack | undefined, error: string) {
 }
 
 io.on("connection", (socket) => {
-  socket.on("room:create", (payload: { name?: string } = {}, callback?: Ack) => {
+  socket.on("room:create", (payload: { name?: string; sessionId?: string } = {}, callback?: Ack) => {
     if (!allowEvent(socket, "room:create", 5)) return fail(callback, "Please wait before creating another room.");
     leaveRoom(socket);
     const code = createUniqueCode();
     const now = Date.now();
     const participant: Participant = {
-      id: socket.id, name: cleanName(payload.name), color: palette[0], isOwner: true, joinedAt: now,
+      id: socket.id, sessionId: cleanSessionId(payload.sessionId), name: cleanName(payload.name), color: palette[0], isOwner: true, joinedAt: now,
     };
     const room: Room = {
       code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(),
@@ -129,21 +133,39 @@ io.on("connection", (socket) => {
     callback?.({ ok: true, room: roomSnapshot(room) });
   });
 
-  socket.on("room:join", (payload: { code?: string; name?: string } = {}, callback?: Ack) => {
+  socket.on("room:join", (payload: { code?: string; name?: string; sessionId?: string } = {}, callback?: Ack) => {
     if (!allowEvent(socket, "room:join", 10)) return fail(callback, "Too many join attempts. Please wait.");
     const code = String(payload.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
     const room = rooms.get(code);
     if (!room) return fail(callback, "Room not found. Check the code and try again.");
+    const sessionId = cleanSessionId(payload.sessionId);
+    const previousParticipant = [...room.participants.values()].find(
+      (participant) => participant.sessionId === sessionId,
+    );
+    if (previousParticipant && previousParticipant.id !== socket.id) {
+      const wasOwner = room.ownerId === previousParticipant.id;
+      const hadMusicPermission = room.musicControllerIds.delete(previousParticipant.id);
+      room.participants.delete(previousParticipant.id);
+      socketRoom.delete(previousParticipant.id);
+      const previousSocket = io.sockets.sockets.get(previousParticipant.id);
+      previousSocket?.leave(code);
+      previousSocket?.disconnect(true);
+      if (wasOwner) room.ownerId = socket.id;
+      if (hadMusicPermission) room.musicControllerIds.add(socket.id);
+    }
     if (room.participants.size >= MAX_PARTICIPANTS && !room.participants.has(socket.id)) {
       return fail(callback, "This van is full (7/7).");
     }
     leaveRoom(socket);
     const target = rooms.get(code);
     if (!target) return fail(callback, "Room is no longer available. Please try again.");
-    if (target.participants.size >= MAX_PARTICIPANTS) return fail(callback, "This van is full (7/7).");
+    if (target.participants.size >= MAX_PARTICIPANTS && !target.participants.has(socket.id)) {
+      return fail(callback, "This van is full (7/7).");
+    }
     const participant: Participant = {
-      id: socket.id, name: cleanName(payload.name),
-      color: palette[target.participants.size % palette.length], isOwner: false, joinedAt: Date.now(),
+      id: socket.id, sessionId, name: cleanName(payload.name),
+      color: previousParticipant?.color ?? palette[target.participants.size % palette.length],
+      isOwner: target.ownerId === socket.id, joinedAt: previousParticipant?.joinedAt ?? Date.now(),
     };
     target.participants.set(socket.id, participant);
     target.updatedAt = Date.now();
