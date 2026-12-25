@@ -57,8 +57,16 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     if (!mount) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#182722");
-    scene.fog = new THREE.Fog("#182722", 24, 58);
+    // Keep environment state objects stable: this code runs inside the render loop.
+    const baseSkyColor = new THREE.Color("#182722");
+    const duskSkyColor = new THREE.Color("#263b43");
+    const skyColor = baseSkyColor.clone();
+    const environmentFog = new THREE.Fog("#182722", 24, 58);
+    const forestWindowTint = new THREE.Color("#91b8a7");
+    const mountainWindowTint = new THREE.Color("#9eb5bd");
+    const riversideWindowTint = new THREE.Color("#83aaa8");
+    scene.background = skyColor;
+    scene.fog = environmentFog;
     const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 100);
     const myIndex = participants.findIndex((person) => person.id === currentParticipantId);
     const myPerson = participants.find((person) => person.id === currentParticipantId);
@@ -926,9 +934,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           const phase = totalDrivingTime * 0.003 + Number(cloud.userData.phase ?? 0);
           cloud.position.x = Number(cloud.userData.baseX ?? cloud.position.x) + Math.sin(phase) * 0.38;
         });
+        const outsideTint = routeTime >= 80 && routeTime < 150
+          ? mountainWindowTint
+          : routeTime >= 175 ? riversideWindowTint : forestWindowTint;
         windowBounces.forEach((bounce, index) => {
-          const outsideTint = routeTime >= 80 && routeTime < 150 ? "#9eb5bd" : routeTime >= 175 ? "#83aaa8" : "#91b8a7";
-          bounce.color.lerp(new THREE.Color(outsideTint), 0.06);
+          bounce.color.lerp(outsideTint, 0.06);
           bounce.intensity = 1.9 + Math.sin(elapsed * 0.32 + index) * 0.18;
         });
         lakeRipples.forEach(({ mesh, material: rippleMaterial, phase }) => {
@@ -961,8 +971,9 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         }
         positions.needsUpdate = true;
         const dusk = routeTime >= 175 ? 0.16 : routeTime >= 80 ? 0.06 : 0;
-        scene.background = new THREE.Color("#182722").lerp(new THREE.Color("#263b43"), dusk);
-        scene.fog = new THREE.Fog("#182722", rainStrength > 0.1 ? 17 : 24, rainStrength > 0.1 ? 48 : 58);
+        skyColor.copy(baseSkyColor).lerp(duskSkyColor, dusk);
+        environmentFog.near = rainStrength > 0.1 ? 17 : 24;
+        environmentFog.far = rainStrength > 0.1 ? 48 : 58;
         // Small suspension movement is tied to the shared journey clock (not local frame rate).
         camera.position.x = mySeat.x + (driving ? Math.sin(elapsed * 1.25) * 0.026 : 0);
         camera.position.y = 1.48 + (driving ? Math.sin(elapsed * 2.1) * 0.014 : 0);
