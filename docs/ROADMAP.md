@@ -44,7 +44,7 @@ Capacity is fixed at **7 participants per room, including the room owner**. The 
 ## M4 — Sharing and social presence
 - [x] Integrate the existing room chat into the journey layout.
 - [x] Preserve shared YouTube video selection and host-granted music permissions.
-- [ ] Synchronized YouTube play/pause/seek state.
+- [x] Server-authoritative synchronized YouTube play/pause/seek commands, restricted to host-granted music controllers.
 - [ ] Voice chat with explicit device and privacy controls.
 - [ ] Screen sharing with explicit user consent and stop controls.
 - [ ] Image/PDF uploads with size/type limits and safe object storage.
