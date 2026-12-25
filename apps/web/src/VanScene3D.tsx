@@ -292,6 +292,67 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         treeGroups.push(tree);
       }
     }
+    // Low-poly roadside wildflowers and grasses borrow the soft, natural palette of the visual references.
+    // Instanced meshes keep the added detail inexpensive on integrated graphics.
+    const scenicVegetationChunks: Array<{ group: THREE.Group; baseZ: number }> = [];
+    const grassGeometry = new THREE.ConeGeometry(0.075, 0.38, 3);
+    const grassMaterial = material("#82916a", 1);
+    const flowerGeometry = new THREE.SphereGeometry(0.065, 5, 4);
+    const flowerMaterial = material("#e0c99b", 0.95);
+    const flowerPalette = ["#e4d5b3", "#d8a879", "#c4cda0"];
+    const vegetationDummy = new THREE.Object3D();
+    for (const side of [-1, 1]) {
+      for (let chunk = 0; chunk < 2; chunk++) {
+        const baseZ = chunk === 0 ? -42 : -84;
+        const group = new THREE.Group();
+        group.position.z = baseZ;
+        const grasses = new THREE.InstancedMesh(grassGeometry, grassMaterial, 112);
+        grasses.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+        for (let i = 0; i < 112; i++) {
+          const seed = ((i * 73 + chunk * 137 + (side > 0 ? 211 : 0)) % 997) / 997;
+          const depth = ((i * 191 + chunk * 47 + (side > 0 ? 89 : 0)) % 991) / 991;
+          vegetationDummy.position.set(side * (5.25 + seed * 2.25), 0.13, depth * 42);
+          vegetationDummy.rotation.set(0, seed * Math.PI * 2, (seed - 0.5) * 0.28);
+          const scale = 0.62 + ((i * 17) % 9) * 0.09;
+          vegetationDummy.scale.set(scale, scale, scale);
+          vegetationDummy.updateMatrix();
+          grasses.setMatrixAt(i, vegetationDummy.matrix);
+        }
+        const flowers = new THREE.InstancedMesh(flowerGeometry, flowerMaterial, 28);
+        flowers.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+        for (let i = 0; i < 28; i++) {
+          const seed = ((i * 137 + chunk * 61 + (side > 0 ? 313 : 0)) % 991) / 991;
+          const depth = ((i * 83 + chunk * 173 + 29) % 983) / 983;
+          vegetationDummy.position.set(side * (5.45 + seed * 2.0), 0.27 + (i % 3) * 0.035, depth * 42);
+          vegetationDummy.rotation.set(0, seed * Math.PI * 2, 0);
+          const scale = 0.72 + (i % 4) * 0.12;
+          vegetationDummy.scale.set(scale, scale, scale);
+          vegetationDummy.updateMatrix();
+          flowers.setMatrixAt(i, vegetationDummy.matrix);
+          flowers.setColorAt(i, new THREE.Color(flowerPalette[i % flowerPalette.length]!));
+        }
+        group.add(grasses, flowers);
+        exterior.add(group);
+        scenicVegetationChunks.push({ group, baseZ });
+      }
+    }
+
+    // Soft rolling foothills add a readable middle distance between the road and the far ridgeline.
+    const foothillGeometry = new THREE.IcosahedronGeometry(1, 1);
+    const foothillMats = [material("#465846"), material("#52634d"), material("#657058")];
+    const foothillGroups: THREE.Mesh[] = [];
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const hill = new THREE.Mesh(foothillGeometry, foothillMats[i % foothillMats.length]!);
+      const baseZ = -60 + Math.floor(i / 2) * 12;
+      hill.position.set(side * (11.5 + (i % 3) * 2.2), -0.45, baseZ);
+      hill.scale.set(4.2 + (i % 3) * 1.1, 1.45 + (i % 4) * 0.38, 5.8 + (i % 2) * 1.2);
+      hill.userData.baseZ = baseZ;
+      hill.receiveShadow = true;
+      exterior.add(hill);
+      foothillGroups.push(hill);
+    }
+
     // Layered roadside details create parallax and make forward travel easier to read.
     const roadsideProps: THREE.Group[] = [];
     const reflectorMat = new THREE.MeshStandardMaterial({ color: "#e6c18b", emissive: "#8b5d2f", emissiveIntensity: 0.28, roughness: 0.55 });
@@ -516,6 +577,21 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const shore = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 9), material("#8b795e"));
       shore.position.set(side * 7.2, 0.0, -19);
       restStop.add(shore);
+      // Rounded shoreline stones and reed clusters make the stop feel hand-placed, not tiled.
+      const shoreStoneMats = [material("#777866"), material("#92866d"), material("#626e60")];
+      for (let stoneIndex = 0; stoneIndex < 5; stoneIndex++) {
+        const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34 + (stoneIndex % 3) * 0.12, 0), shoreStoneMats[stoneIndex % shoreStoneMats.length]!);
+        stone.position.set(side * (8.8 + (stoneIndex % 2) * 0.55), 0.16, -22 + stoneIndex * 1.8);
+        stone.scale.set(1.35, 0.72, 0.92);
+        restStop.add(stone);
+      }
+      const reedMat = material("#89906b");
+      for (let reedIndex = 0; reedIndex < 4; reedIndex++) {
+        const reed = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.72 + (reedIndex % 2) * 0.2, 4), reedMat);
+        reed.position.set(side * (9.1 + (reedIndex % 2) * 0.25), 0.36, -17.5 + reedIndex * 1.1);
+        reed.rotation.z = (reedIndex - 1.5) * 0.09;
+        restStop.add(reed);
+      }
 
       const tent = new THREE.Mesh(new THREE.ConeGeometry(1.15, 1.75, 3), tentMat);
       tent.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -809,6 +885,13 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         for (const tree of treeGroups) {
           const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
           tree.position.z = ((baseZ + totalDrivingTime * 5.2 + 31) % 39 + 39) % 39 - 31;
+        }
+        for (const { group, baseZ } of scenicVegetationChunks) {
+          group.position.z = ((baseZ + totalDrivingTime * 4.2 + 84) % 84 + 84) % 84 - 84;
+        }
+        for (const hill of foothillGroups) {
+          const baseZ = Number(hill.userData.baseZ ?? hill.position.z);
+          hill.position.z = ((baseZ + totalDrivingTime * 0.92 + 72) % 72 + 72) % 72 - 72;
         }
         for (const ridge of distantRidgeMeshes) {
           const baseZ = Number(ridge.userData.baseZ ?? ridge.position.z);
