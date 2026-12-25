@@ -10,7 +10,7 @@ A self-hostable social van room for up to **7 simultaneous participants total**,
 - Express + Socket.IO real-time room server.
 - Private room creation and six-character invite codes.
 - Server-authoritative seven-seat admission limit and host handoff.
-- Real-time text chat and room-wide shared YouTube video selection/embed.
+- Real-time text chat and room-wide shared YouTube video selection/embed, with synchronized play/pause and 10-second seeking controlled by the host or host-authorized passengers.
 - Host-controlled music permissions: the host can grant or revoke music selection rights for individual room members; the server enforces the permission.
 - Immersive Three.js cabin with a first-person passenger camera, opposing seat rows, panoramic windows, warm wood-and-lamp lighting, seated passenger avatars, and a moonlit forest road that moves during the shared journey.
 - Stable browser session identity with a 15-second reconnect seat reservation; returning passengers recover their seat and host role.
