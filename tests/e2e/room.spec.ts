@@ -85,6 +85,12 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await guest.getByRole("button", { name: "Share", exact: true }).click();
     console.log("E2E: guest shared YouTube video");
     await expect(host.locator("iframe[title=\"Shared YouTube video\"]")).toHaveAttribute("src", /dQw4w9WgXcQ/);
+    await guest.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(host.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+    await guest.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(host.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+    await guest.getByRole("button", { name: "Seek forward 10 seconds" }).click();
+    await expect(host.getByRole("button", { name: "Play", exact: true })).toBeVisible();
 
     await host.reload({ waitUntil: "domcontentloaded" });
     await expect(host.locator(".room-heading")).toBeVisible();

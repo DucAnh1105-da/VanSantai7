@@ -41,7 +41,8 @@ const io = new Server(httpServer, {
 type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
 type Participant = { id: string; sessionId: string; seatIndex: number; name: string; color: string; avatar: AvatarAppearance; isOwner: boolean; connected: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
-type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; journeyStartedAt?: number; createdAt: number; updatedAt: number };
+type VideoPlayback = { action: "play" | "pause"; currentTime: number; updatedAt: number };
+type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
@@ -89,7 +90,7 @@ function roomSnapshot(room: Room) {
     code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
     participants: [...room.participants.values()].sort((a, b) => a.seatIndex - b.seatIndex).map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => ({ id, seatIndex, name, color, avatar, isOwner, connected })),
     musicControllerIds: [...room.musicControllerIds],
-    messages: room.messages.slice(-60), videoId: room.videoId, journeyStartedAt: room.journeyStartedAt,
+    messages: room.messages.slice(-60), videoId: room.videoId, videoPlayback: room.videoPlayback, journeyStartedAt: room.journeyStartedAt,
   };
 }
 function allowEvent(socket: Socket, event: string, limit: number, windowMs = 10_000): boolean {
@@ -337,8 +338,26 @@ io.on("connection", (socket) => {
     if (room.ownerId !== socket.id && !room.musicControllerIds.has(socket.id)) return callback?.({ ok: false, error: "Only the host or a person chosen by the host can play music." });
     if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return callback?.({ ok: false, error: "Invalid YouTube video ID." });
     room.videoId = videoId;
+    room.videoPlayback = { action: "pause", currentTime: 0, updatedAt: Date.now() };
     room.updatedAt = Date.now();
-    io.to(code!).emit("video:state", { videoId });
+    io.to(code!).emit("video:state", { videoId, playback: room.videoPlayback });
+    callback?.({ ok: true });
+  });
+
+  socket.on("video:control", (payload: { action?: string; currentTime?: number } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
+    if (!allowEvent(socket, "video:control", 12)) return callback?.({ ok: false, error: "Please wait before changing playback again." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a room before controlling playback." });
+    if (room.ownerId !== socket.id && !room.musicControllerIds.has(socket.id)) return callback?.({ ok: false, error: "Only the host or a person chosen by the host can control playback." });
+    if (!room.videoId) return callback?.({ ok: false, error: "Share a YouTube video before controlling playback." });
+    if (payload.action !== "play" && payload.action !== "pause" && payload.action !== "seek") return callback?.({ ok: false, error: "Invalid playback action." });
+    const currentTime = Number(payload.currentTime);
+    if (!Number.isFinite(currentTime) || currentTime < 0 || currentTime > 21_600) return callback?.({ ok: false, error: "Playback position must be between 0 and 6 hours." });
+    const action = payload.action === "seek" ? (room.videoPlayback?.action ?? "pause") : payload.action;
+    room.videoPlayback = { action, currentTime, updatedAt: Date.now() };
+    room.updatedAt = Date.now();
+    io.to(code!).emit("video:playback", room.videoPlayback);
     callback?.({ ok: true });
   });
 

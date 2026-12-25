@@ -45,7 +45,7 @@ Capacity is fixed at **7 participants per room, including the room owner**. The 
 ## M4 — Sharing and social presence
 - [x] Integrate the existing room chat into the journey layout.
 - [x] Preserve shared YouTube video selection and host-granted music permissions.
-- [ ] Synchronized YouTube play/pause/seek state.
+- [x] Server-authoritative synchronized YouTube play/pause/seek commands, restricted to host-granted music controllers.
 - [ ] Voice chat with explicit device and privacy controls.
 - [ ] Screen sharing with explicit user consent and stop controls.
 - [ ] Image/PDF uploads with size/type limits and safe object storage.
@@ -64,4 +64,4 @@ Capacity is fixed at **7 participants per room, including the room owner**. The 
 
 ## Current limitations
 
-The current implementation supports private rooms, a seven-person capacity, room chat, shared YouTube video selection with host-controlled permissions, a first-person Three.js van cabin, customizable procedural passenger avatars, synchronized wave gestures, a shared auto-moving journey and 15-second reconnect recovery. The room registry and journey state are in memory and are lost on server restart. Voice/video, screen sharing, uploads, persistent accounts, Redis-backed multi-instance capacity, avatar customization, synchronized YouTube play/pause/seek and a verified live production deployment are not complete.
+The current implementation supports private rooms, a seven-person capacity, room chat, shared YouTube video selection and synchronized playback commands with host-controlled permissions, a first-person Three.js van cabin, customizable procedural passenger avatars, synchronized wave gestures, a shared auto-moving journey and 15-second reconnect recovery. Playback commands synchronize play/pause state and 10-second seek positions; browser autoplay policies can still require a passenger to interact with the player locally. The room registry and journey state are in memory and are lost on server restart. Voice/video, screen sharing, uploads, persistent accounts, Redis-backed multi-instance capacity and a verified live production deployment are not complete.

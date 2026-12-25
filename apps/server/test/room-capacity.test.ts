@@ -291,3 +291,42 @@ test("music permissions remain valid after host handoff and the new host can rea
   assert.equal(formerHostDenied.ok, false);
   assert.match(formerHostDenied.error ?? "", /join a room/i);
 });
+
+
+test("YouTube playback is synchronized and restricted to host-granted music controllers", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Playback host", sessionId: "playback-host-session-123" });
+  assert.equal(created.ok, true);
+  const code = created.room!.code;
+  const joined = await ack(guest, "room:join", { code, name: "Playback guest", sessionId: "playback-guest-session-456" });
+  assert.equal(joined.ok, true);
+
+  const deniedBeforeShare = await ack(guest, "video:control", { action: "play", currentTime: 0 });
+  assert.equal(deniedBeforeShare.ok, false);
+  const shared = await ack(host, "video:share", { videoId: "dQw4w9WgXcQ" });
+  assert.equal(shared.ok, true);
+
+  const denied = await ack(guest, "video:control", { action: "play", currentTime: 12 });
+  assert.equal(denied.ok, false);
+  assert.match(denied.error ?? "", /host|chosen/i);
+
+  const granted = await ack(host, "music:permissions", { participantIds: [guest.id] });
+  assert.equal(granted.ok, true);
+  const hostPlayback = new Promise<{ action: string; currentTime: number }>(resolve => host.once("video:playback", resolve));
+  const played = await ack(guest, "video:control", { action: "play", currentTime: 42.5 });
+  assert.equal(played.ok, true);
+  const synchronized = await hostPlayback;
+  assert.equal(synchronized.action, "play");
+  assert.equal(synchronized.currentTime, 42.5);
+
+  const hostPaused = new Promise<{ action: string; currentTime: number }>(resolve => host.once("video:playback", resolve));
+  const paused = await ack(guest, "video:control", { action: "pause", currentTime: 51 });
+  assert.equal(paused.ok, true);
+  const pauseState = await hostPaused;
+  assert.equal(pauseState.action, "pause");
+  assert.equal(pauseState.currentTime, 51);
+
+  const invalidSeek = await ack(guest, "video:control", { action: "seek", currentTime: -1 });
+  assert.equal(invalidSeek.ok, false);
+});

@@ -7,7 +7,8 @@ import CharacterPreview3D, { type AvatarAppearance } from "./CharacterPreview3D"
 type Person = { id: string; seatIndex?: number; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type GestureEvent = { gesture: "wave"; startedAt: number };
-type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string; journeyStartedAt?: number };
+type VideoPlayback = { action: "play" | "pause"; currentTime: number; updatedAt: number };
+type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number };
 type Ack = { ok: boolean; error?: string; room?: RoomState; participantIds?: string[] };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:3001` : window.location.origin);
 function getClientSessionId() {
@@ -63,6 +64,8 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [youtube, setYoutube] = useState("");
   const [videoId, setVideoId] = useState("");
+  const [videoPlayback, setVideoPlayback] = useState<VideoPlayback>({ action: "pause", currentTime: 0, updatedAt: 0 });
+  const videoFrameRef = useRef<HTMLIFrameElement | null>(null);
   const [gestures, setGestures] = useState<Record<string, GestureEvent>>({});
   const [gestureNotice, setGestureNotice] = useState("");
 
@@ -79,6 +82,7 @@ export default function App() {
             setRoom(result.room);
             setMessages(result.room.messages);
             setVideoId(result.room.videoId ?? "");
+            setVideoPlayback(result.room.videoPlayback ?? { action: "pause", currentTime: 0, updatedAt: 0 });
             setError("");
           } else {
             roomRef.current = null;
@@ -97,9 +101,14 @@ export default function App() {
       setRoom(state);
       setMessages(state.messages);
       setVideoId(state.videoId ?? "");
+      setVideoPlayback(state.videoPlayback ?? { action: "pause", currentTime: 0, updatedAt: 0 });
     });
     socket.on("chat:message", (message: Message) => setMessages((current) => [...current.slice(-59), message]));
-    socket.on("video:state", ({ videoId }: { videoId: string }) => setVideoId(videoId));
+    socket.on("video:state", ({ videoId, playback }: { videoId: string; playback?: VideoPlayback }) => {
+      setVideoId(videoId);
+      setVideoPlayback(playback ?? { action: "pause", currentTime: 0, updatedAt: Date.now() });
+    });
+    socket.on("video:playback", (playback: VideoPlayback) => setVideoPlayback(playback));
     socket.on("avatar:gesture", (event: { participantId: string; gesture: "wave"; startedAt: number }) => {
       setGestures(current => ({ ...current, [event.participantId]: { gesture: event.gesture, startedAt: event.startedAt } }));
       const person = roomRef.current?.participants.find(item => item.id === event.participantId);
@@ -175,6 +184,33 @@ export default function App() {
       });
     } else setError("Paste a valid YouTube video link.");
   }
+  function applyVideoPlayback(playback: VideoPlayback) {
+    const target = "https://www.youtube-nocookie.com";
+    const frame = videoFrameRef.current?.contentWindow;
+    if (!frame) return;
+    frame.postMessage(JSON.stringify({ event: "command", func: "seekTo", args: [playback.currentTime, true] }), target);
+    frame.postMessage(JSON.stringify({ event: "command", func: playback.action === "play" ? "playVideo" : "pauseVideo", args: [] }), target);
+  }
+  function controlVideo(action: "play" | "pause" | "seek", offset = 0) {
+    if (!canControlMusic || !videoId) return;
+    const now = Date.now();
+    const elapsed = videoPlayback.action === "play" ? Math.max(0, now - videoPlayback.updatedAt) / 1000 : 0;
+    const current = videoPlayback.currentTime + elapsed;
+    const currentTime = action === "seek" ? Math.max(0, current + offset) : current;
+    const nextPlayback: VideoPlayback = {
+      action: action === "seek" ? videoPlayback.action : action,
+      currentTime,
+      updatedAt: now,
+    };
+    applyVideoPlayback(nextPlayback);
+    socket.emit("video:control", { action, currentTime }, (result: Ack) => {
+      if (!result.ok) setError(result.error ?? "Playback control failed.");
+      else setError("");
+    });
+  }
+  useEffect(() => {
+    if (videoId) applyVideoPlayback(videoPlayback);
+  }, [videoId, videoPlayback]);
   function startJourney() {
     socket.emit("journey:start", {}, (result: Ack) => {
       if (!result.ok) setError(result.error ?? "The host could not start the journey.");
@@ -238,7 +274,7 @@ export default function App() {
         <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} currentParticipantId={socket.id ?? ""} journeyStartedAt={room.journeyStartedAt ?? null} gestures={gestures} />
         {gestureNotice && <div className="gesture-notice" role="status">{gestureNotice}</div>}
 
-        <details className="room-tools journey-tools"><summary className="journey-tools-toggle">Trip controls · music · invite</summary><div className="room-tools-content"><section className="tool-card"><div className="tool-title"><span>♫</span><div><b>Watch together</b><small>Share a YouTube video</small></div></div><form className="video-form" onSubmit={shareVideo}><input value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste a YouTube link" disabled={!canControlMusic}/><button className="secondary" disabled={!canControlMusic}>Share</button></form>{videoId && <div className="video-frame"><iframe src={`https://www.youtube-nocookie.com/embed/${videoId}`} title="Shared YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>}
+        <details className="room-tools journey-tools"><summary className="journey-tools-toggle">Trip controls · music · invite</summary><div className="room-tools-content"><section className="tool-card"><div className="tool-title"><span>♫</span><div><b>Watch together</b><small>Share a YouTube video</small></div></div><form className="video-form" onSubmit={shareVideo}><input value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste a YouTube link" disabled={!canControlMusic}/><button className="secondary" disabled={!canControlMusic}>Share</button></form>{videoId && <><div className="video-frame"><iframe ref={videoFrameRef} src={`https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&playsinline=1&controls=0&rel=0`} title="Shared YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; autoplay" allowFullScreen onLoad={() => applyVideoPlayback(videoPlayback)}/></div><div className="video-sync-controls"><button className="secondary" onClick={() => controlVideo("seek", -10)} disabled={!canControlMusic} aria-label="Seek backward 10 seconds">−10s</button><button className="secondary playback-toggle" onClick={() => controlVideo(videoPlayback.action === "play" ? "pause" : "play")} disabled={!canControlMusic}>{videoPlayback.action === "play" ? "Pause" : "Play"}</button><button className="secondary" onClick={() => controlVideo("seek", 10)} disabled={!canControlMusic} aria-label="Seek forward 10 seconds">+10s</button><small>Playback controls are shared with everyone in the van.</small></div></>}
           {!canControlMusic && <p className="music-note">Only the host and people chosen by the host can change the music.</p>}
           {isHost && <div className="music-permissions"><b>Who can change the music?</b><small>You are the host. Choose who gets music controls.</small>{room.participants.filter(person => !person.isOwner).map(person => <label className="music-person" key={person.id}><span>{person.name}</span><input type="checkbox" checked={(room.musicControllerIds ?? []).includes(person.id)} onChange={event => setMusicPermission(person.id, event.target.checked)} /></label>)}
           </div>}
