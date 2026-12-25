@@ -240,6 +240,62 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, -0.48, 0.84, 0);
     addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, 0.48, 0.84, 0);
 
+    // Furnished cabin details: compact overhead lockers, soft curtains and a woven aisle runner.
+    // These are static low-poly meshes; no extra dynamic lights or downloaded textures are needed.
+    const lockerBody = material("#72583f", 0.9);
+    const lockerDoor = material("#a7835d", 0.78);
+    const lockerHardware = material("#c6a879", 0.48, 0.32);
+    for (const side of [-1, 1]) {
+      for (const z of [-2.62, 2.62]) {
+        addBox(cabin, 0.48, 0.42, 1.42, lockerBody, side * 2.54, 2.34, z, false);
+        addBox(cabin, 0.035, 0.32, 1.29, lockerDoor, side * 2.29, 2.34, z, false);
+        addBox(cabin, 0.045, 0.045, 0.2, lockerHardware, side * 2.255, 2.27, z, false);
+        addBox(cabin, 0.5, 0.045, 1.46, woodLight, side * 2.54, 2.115, z, false);
+      }
+    }
+
+    const curtainFabric = material("#8a7660", 1);
+    const curtainFold = material("#a18a6c", 1);
+    for (const side of [-1, 1]) {
+      for (const z of [-3.18, -0.72, 0.72, 3.18]) {
+        addBox(cabin, 0.045, 1.22, 0.3, curtainFabric, side * 2.79, 1.78, z, false);
+        addBox(cabin, 0.052, 0.9, 0.035, curtainFold, side * 2.755, 1.82, z - 0.09, false);
+        addBox(cabin, 0.07, 0.075, 0.34, lockerHardware, side * 2.745, 1.48, z, false);
+      }
+    }
+
+    // A muted woven runner makes the central aisle read as a finished living space.
+    const runnerMat = material("#6c5947", 1);
+    const runnerBorder = material("#c2a47b", 0.95);
+    const runnerPattern = material("#9d8060", 1);
+    addBox(cabin, 1.18, 0.025, 6.35, runnerMat, 0, 0.012, 0.18, false);
+    for (const x of [-0.54, 0.54]) addBox(cabin, 0.025, 0.012, 6.2, runnerBorder, x, 0.032, 0.18, false);
+    for (const z of [-2.35, -1.2, 0, 1.2, 2.35]) {
+      addBox(cabin, 0.94, 0.012, 0.035, runnerPattern, 0, 0.033, z, false);
+    }
+
+    // Under-bench drawers add practical storage and visual depth at floor level.
+    const drawerFront = material("#9a7956", 0.86);
+    for (const side of [-1, 1]) {
+      for (const z of [-1.65, 0, 1.65]) {
+        addBox(cabin, 0.72, 0.2, 1.28, darkWood, side * 2.12, 0.13, z, false);
+        addBox(cabin, 0.035, 0.16, 1.16, drawerFront, side * 1.75, 0.13, z, false);
+        addBox(cabin, 0.045, 0.035, 0.18, lockerHardware, side * 1.72, 0.14, z, false);
+      }
+    }
+
+    // Warm inset ceiling strips are emissive geometry, not additional point lights.
+    const ceilingGlow = new THREE.MeshStandardMaterial({
+      color: "#f1c98d", emissive: "#c98749", emissiveIntensity: 0.72, roughness: 0.48,
+    });
+    for (const side of [-1, 1]) {
+      addBox(cabin, 0.035, 0.025, 7.55, ceilingGlow, side * 2.18, 2.88, 0, false);
+    }
+    const ceilingRibMat = material("#8e7352", 0.88);
+    for (const z of [-3.6, -1.8, 0, 1.8, 3.6]) {
+      addBox(cabin, 5.25, 0.045, 0.075, ceilingRibMat, 0, 2.86, z, false);
+    }
+
     // Road and forest outside the windows. The scenery scrolls to simulate an auto journey.
     const exterior = new THREE.Group();
     scene.add(exterior);
