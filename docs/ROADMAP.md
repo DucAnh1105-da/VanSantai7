@@ -30,7 +30,7 @@ Capacity is fixed at **7 participants per room, including the room owner**. The 
 ## M3 — First-person cozy van experience
 - [x] Replace external orbit camera with seat-mounted first-person camera.
 - [x] Opposing passenger benches and seven seat positions.
-- [x] Cabin materials, panoramic windows, dashboard and warm lighting.
+- [x] Cabin materials, panoramic windows, dashboard and warm lighting.\n- [x] Furnished cabin pass with overhead lockers, tied-back curtains, a woven aisle runner, under-bench drawers and low-cost ceiling accent strips.
 - [x] Pointer/touch look controls, keyboard look controls and camera reset.
 - [x] Seated procedural avatars for other participants and first-person body parts for the local passenger.
 - [x] Moonlit forest and road scenery with automatic movement.
