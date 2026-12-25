@@ -21,7 +21,7 @@ A self-hostable social van room for up to **7 simultaneous participants total**,
 - Per-socket rate limits for room creation, joining and chat.
 - Production mode serves the built web client and Socket.IO API from one origin.
 
-Voice/video calling, screen sharing, image/PDF uploads, synchronized YouTube play/pause/seek, accounts, persistent storage and production operations are **not implemented yet**. The project is not yet feature-equivalent to the full Van Santai product.
+Voice/video calling, screen sharing, image/PDF uploads, accounts, persistent storage and production operations are **not implemented yet**. The project is not yet feature-equivalent to the full Van Santai product.
 
 ## Requirements
 
