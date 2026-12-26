@@ -802,7 +802,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     for (const x of [-3.2, -1.6, 0, 1.6, 3.2]) {
       addBox(lookout, 0.16, 1.3, 0.16, woodLight, x, 0.68, 0, false);
     }
-    for (const y of [0.8, 1.28]) addBox(lookout, 10, 0.12, 0.12, woodLight, 0, y, 0, false);
+    for (const y of [0.8, 1.28]) addBox(lookout, 7, 0.12, 0.12, woodLight, 0, y, 0, false);
 
     // A river bend with a small arched footbridge adds a distinct third moving landscape.
     const riverside = new THREE.Group();
@@ -821,12 +821,13 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       riverside.add(bank);
     }
     const bridge = new THREE.Group();
-    bridge.position.set(0, 0, -19);
+    // Keep the footbridge on the riverbank, outside the road and vehicle footprint.
+    bridge.position.set(8.5, 0, -19);
     riverside.add(bridge);
-    addBox(bridge, 8.5, 0.18, 1.15, woodLight, 0, 0.72, 0, false);
+    addBox(bridge, 7.5, 0.18, 1.15, woodLight, 0, 0.72, 0, false);
     for (const side of [-1, 1]) {
-      for (let x = -3.7; x <= 3.71; x += 1.85) addBox(bridge, 0.13, 0.9, 0.13, darkWood, x, 1.12, side * 0.5, false);
-      addBox(bridge, 8.5, 0.12, 0.12, woodLight, 0, 1.52, side * 0.5, false);
+      for (let x = -3.2; x <= 3.21; x += 1.6) addBox(bridge, 0.13, 0.9, 0.13, darkWood, x, 1.12, side * 0.5, false);
+      addBox(bridge, 7.5, 0.12, 0.12, woodLight, 0, 1.52, side * 0.5, false);
     }
 
     // Rain is a deterministic route event shared by every client; points stay outside the cabin.
