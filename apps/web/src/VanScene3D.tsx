@@ -273,6 +273,34 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     // Small lived-in details make the cabin feel shared rather than like an empty showroom.
     const interactionActions = new Map<string, (active: boolean) => string>();
     const interactionStates = new Map<string, boolean>();
+
+    // Individual low-power emissive reading lamps are right-click interactables.
+    const readingLampMaterial = new THREE.MeshStandardMaterial({
+      color: "#e8c58d", emissive: "#d99a58", emissiveIntensity: 0.85, roughness: 0.4,
+    });
+    for (const side of [-1, 1]) {
+      for (const z of [-1.65, 0, 1.65]) {
+        const id = `light-${side}-${z}`;
+        const lamp = new THREE.Group();
+        lamp.position.set(side * 2.32, 2.68, z);
+        lamp.userData.interactionId = id;
+        lamp.userData.interactionLabel = "Reading light";
+        cabin.add(lamp);
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.26), darkWood);
+        lamp.add(housing);
+        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), readingLampMaterial);
+        lens.position.y = -0.055;
+        lamp.add(lens);
+        interactionStates.set(id, false);
+        interactionActions.set(id, (active) => {
+          interactionStates.set(id, active);
+          lens.material = active
+            ? new THREE.MeshStandardMaterial({ color: "#fff0c9", emissive: "#ffca78", emissiveIntensity: 2.2 })
+            : readingLampMaterial;
+          return active ? "Reading light switched on." : "Reading light switched off.";
+        });
+      }
+    }
     const pillowMat = material("#879078");
     const pillowTrim = material("#c5a77e");
     for (const side of [-1, 1]) {
