@@ -37,9 +37,14 @@ This roadmap groups the next experience work into seven connected pillars. The g
 - Derive environment phase from shared server timestamps so all passengers see the same journey.
 - Add reduced-motion and low-quality settings for integrated GPUs.
 
+## Implemented in the current feature branch
+- Photo Mode: on-demand PNG export from the current first-person view, using a temporary render target and local download.
+- Shared cabin interactions: locker, curtain, and cup states are server-validated, broadcast to room members, and restored from room snapshots for late joiners.
+- Regression coverage: browser PNG download test and server integration test for synchronized cabin state.
+
 ## Delivery sequence
-1. Photo Mode and regression coverage.
-2. Server-authoritative cabin interaction synchronization.
+1. Photo Mode and regression coverage (initial capture flow implemented; camera presets/group framing remain).
+2. Server-authoritative cabin interaction synchronization (locker/curtain/cup state implemented; more object types remain).
 3. Cabin lighting/window/radio controls.
 4. Social gestures and reaction wheel.
 5. Rest-stop activity loop.
