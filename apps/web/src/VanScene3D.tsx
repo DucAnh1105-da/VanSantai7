@@ -44,6 +44,15 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   journeyStartedAtRef.current = journeyStartedAt;
   const gesturesRef = useRef(gestures);
   gesturesRef.current = gestures;
+  const restStopClockRef = useRef<{ pausedAt: number | null; totalPausedMs: number }>({ pausedAt: null, totalPausedMs: 0 });
+  useEffect(() => {
+    const clock = restStopClockRef.current;
+    if (restStopOpen && clock.pausedAt === null) clock.pausedAt = Date.now();
+    else if (!restStopOpen && clock.pausedAt !== null) {
+      clock.totalPausedMs += Date.now() - clock.pausedAt;
+      clock.pausedAt = null;
+    }
+  }, [restStopOpen]);
   const ambienceRef = useRef(ambience);
   ambienceRef.current = ambience;
   const environmentRef = useRef(environment);
@@ -57,7 +66,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       return;
     }
     const updatePhase = () => {
-      const elapsed = Math.max(0, (Date.now() - journeyStartedAt) / 1000);
+      const now = Date.now();
+      const clock = restStopClockRef.current;
+      const pausedMs = clock.totalPausedMs + (clock.pausedAt === null ? 0 : now - clock.pausedAt);
+      const elapsed = Math.max(0, (now - journeyStartedAt - pausedMs) / 1000);
       const routeTime = elapsed % 240;
       const nextPhase = routeTime < 80 ? "MOONLIT FOREST ROAD"
         : routeTime < 150 ? "MOUNTAIN PASS"
@@ -68,7 +80,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     updatePhase();
     const timer = window.setInterval(updatePhase, 1000);
     return () => window.clearInterval(timer);
-  }, [journeyStartedAt]);
+  }, [journeyStartedAt, restStopOpen]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -1123,7 +1135,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const startedAt = journeyStartedAtRef.current;
       if (startedAt) {
         // All clients derive route phase and scenery offset from the same server timestamp.
-        const elapsed = Math.max(0, (Date.now() - startedAt) / 1000);
+        const now = Date.now();
+        const clock = restStopClockRef.current;
+        const pausedMs = clock.totalPausedMs + (clock.pausedAt === null ? 0 : now - clock.pausedAt);
+        const elapsed = Math.max(0, (now - startedAt - pausedMs) / 1000);
         const routeTime = elapsed % 240;
         const routeCycle = Math.floor(elapsed / 240);
         const forestTime = Math.max(0, Math.min(routeTime, 80));
@@ -1258,7 +1273,9 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       });
       const now = Date.now();
       const activeJourneyStart = journeyStartedAtRef.current;
-      const avatarRouteTime = activeJourneyStart === null ? 0 : Math.max(0, (now - activeJourneyStart) / 1000) % 240;
+      const clock = restStopClockRef.current;
+      const pausedMs = clock.totalPausedMs + (clock.pausedAt === null ? 0 : now - clock.pausedAt);
+      const avatarRouteTime = activeJourneyStart === null ? 0 : Math.max(0, (now - activeJourneyStart - pausedMs) / 1000) % 240;
       const avatarRouteDriving = activeJourneyStart !== null && !(avatarRouteTime >= 150 && avatarRouteTime < 175);
       avatarGroups.forEach(({ id, group, wavingArm, headPivot, eyes, torso }, index) => {
         const idlePhase = time * 0.001 + index * 1.7;
