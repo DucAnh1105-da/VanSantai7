@@ -81,8 +81,8 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(guest.locator(".gesture-notice")).toHaveText("Host waved hello");
     console.log("E2E: passenger gesture synchronized");
 
-    await host.locator(".journey-tools-toggle").click();
-    await guest.locator(".journey-tools-toggle").click();
+    await host.locator(".journey-tools > .journey-tools-toggle").click();
+    await guest.locator(".journey-tools > .journey-tools-toggle").click();
     await expect(guest.locator(".video-form input")).toBeDisabled();
     await expect(guest.locator(".video-form button")).toBeDisabled();
     await host.locator(".music-person").filter({ hasText: "Guest" }).locator("input").click();
