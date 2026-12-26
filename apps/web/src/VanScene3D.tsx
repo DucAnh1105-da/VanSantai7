@@ -131,7 +131,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const homeYaw = mySeat.yaw;
     const homePitch = -0.035;
     const view = { yaw: homeYaw, pitch: homePitch, dragging: false, pointerX: 0, pointerY: 0 };
-    camera.position.set(mySeat.x, 1.48, mySeat.z);
+    // Place the eye point on the aisle-facing side of the seat, not inside its backrest.\n    // The front passenger seat faces -Z; side seats face the center aisle.\n    const cameraSeatOffset = mySeat.side === "front"\n      ? { x: 0, z: -0.62 }\n      : { x: mySeat.side === "left" ? 0.62 : -0.62, z: 0 };\n    camera.position.set(mySeat.x + cameraSeatOffset.x, 1.48, mySeat.z + cameraSeatOffset.z);
     camera.rotation.order = "YXZ";
 
     let renderer: THREE.WebGLRenderer;
