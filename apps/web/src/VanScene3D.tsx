@@ -149,6 +149,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     moon.shadow.camera.right = 8;
     moon.shadow.camera.top = 7;
     moon.shadow.camera.bottom = -5;
+    moon.shadow.camera.updateProjectionMatrix();
     scene.add(moon);
     const cabinGlow = new THREE.PointLight("#ffc98c", 24, 11);
     cabinGlow.position.set(0, 2.55, 0.2);
