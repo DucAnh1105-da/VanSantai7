@@ -30,6 +30,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const interactionTimerRef = useRef<number | null>(null);
   const participantKey = JSON.stringify(participants.map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => [id, seatIndex, name, color, avatar, isOwner, connected]));
   const resetRef = useRef<(() => void) | null>(null);
+  const captureRef = useRef<(() => void) | null>(null);
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
   journeyStartedAtRef.current = journeyStartedAt;
   const gesturesRef = useRef(gestures);
@@ -1016,6 +1017,61 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
       interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
     };
+    const capturePhoto = () => {
+      // Render to a temporary target only when requested; this avoids preserveDrawingBuffer
+      // overhead during normal play on integrated GPUs.
+      const width = Math.max(1, renderer.domElement.width);
+      const height = Math.max(1, renderer.domElement.height);
+      const target = new THREE.WebGLRenderTarget(width, height, {
+        format: THREE.RGBAFormat,
+        type: THREE.UnsignedByteType,
+        depthBuffer: true,
+        stencilBuffer: false,
+      });
+      const previousTarget = renderer.getRenderTarget();
+      const pixels = new Uint8Array(width * height * 4);
+      try {
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+        renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+      } finally {
+        renderer.setRenderTarget(previousTarget);
+        target.dispose();
+      }
+      const flipped = new Uint8ClampedArray(pixels.length);
+      const rowLength = width * 4;
+      for (let y = 0; y < height; y++) {
+        const sourceStart = (height - 1 - y) * rowLength;
+        flipped.set(pixels.subarray(sourceStart, sourceStart + rowLength), y * rowLength);
+      }
+      const output = document.createElement("canvas");
+      output.width = width;
+      output.height = height;
+      const context = output.getContext("2d");
+      if (!context) {
+        setInteractionNotice("Unable to create the photo. Please try again.");
+        return;
+      }
+      context.putImageData(new ImageData(flipped, width, height), 0, 0);
+      output.toBlob((blob) => {
+        if (!blob) {
+          setInteractionNotice("Photo capture failed. Please try again.");
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `vansantai7-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        setInteractionNotice("Photo saved to your device.");
+        if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
+        interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
+      }, "image/png");
+    };
+    captureRef.current = capturePhoto;
     const onKeyDown = (event: KeyboardEvent) => {
       const step = 0.075;
       const yawLimit = mySeat.side === "front" ? 1.28 : 1.34;
@@ -1217,6 +1273,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
       interactionTimerRef.current = null;
       resetRef.current = null;
+      captureRef.current = null;
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
       const textures = new Set<THREE.Texture>();
@@ -1253,6 +1310,16 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           <span>{count}/{capacity} TRAVELERS</span>
         </div>
         <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK · RIGHT-CLICK OBJECTS"}</div>
+        <button
+          className="van3d-photo-button"
+          type="button"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => captureRef.current?.()}
+          disabled={webglUnavailable}
+          aria-label="Take a photo of the current van view"
+        >
+          <span aria-hidden="true">▣</span> TAKE PHOTO
+        </button>
         {interactionNotice && <div className="van3d-interaction-notice" role="status">{interactionNotice}</div>}
         <button className="van3d-reset" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => resetRef.current?.()} aria-label="Reset first-person view">↺</button>
       </div>
