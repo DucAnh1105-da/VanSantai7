@@ -182,6 +182,21 @@ export default function App() {
       });
     }
   }
+  function applyAvatarPreset(preset: "traveler" | "photographer" | "nightowl") {
+    const presets: Record<typeof preset, AvatarAppearance> = {
+      traveler: { skinTone: "#d8b99a", hairColor: "#6b4936", outfitColor: "#536b57", hairStyle: "short", accessory: "cap" },
+      photographer: { skinTone: "#b9815d", hairColor: "#30251f", outfitColor: "#5c7180", hairStyle: "long", accessory: "glasses" },
+      nightowl: { skinTone: "#f2c9a5", hairColor: "#202d37", outfitColor: "#7d6a9f", hairStyle: "curly", accessory: "headphones" },
+    };
+    const next = presets[preset];
+    setAvatar(next);
+    localStorage.setItem("van-avatar", JSON.stringify(next));
+    if (roomRef.current) {
+      socket.emit("avatar:update", { avatar: next }, (result: Ack) => {
+        if (!result.ok) setError(result.error ?? "Could not update your avatar.");
+      });
+    }
+  }
   function validName() {
     const clean = name.trim().slice(0, 24);
     if (!clean) { setError("Please enter a display name."); return false; }
@@ -349,6 +364,11 @@ export default function App() {
         <div className="avatar-customizer">
           <div className="avatar-customizer-heading"><div><b>Make your passenger</b><small>A little look that feels like you.</small></div><span>3D AVATAR</span></div>
           <CharacterPreview3D appearance={avatar} />
+          <div className="avatar-presets" aria-label="Avatar presets">
+            <button type="button" onClick={() => applyAvatarPreset("traveler")} aria-label="Traveler avatar preset">✦ Traveler</button>
+            <button type="button" onClick={() => applyAvatarPreset("photographer")} aria-label="Photographer avatar preset">◎ Creator</button>
+            <button type="button" onClick={() => applyAvatarPreset("nightowl")} aria-label="Night owl avatar preset">♫ Night owl</button>
+          </div>
           <div className="avatar-selects">
             <label>Skin tone<select value={avatar.skinTone} onChange={e => changeAvatar("skinTone", e.target.value)}>{SKIN_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
             <label>Hair color<select value={avatar.hairColor} onChange={e => changeAvatar("hairColor", e.target.value)}>{HAIR_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
