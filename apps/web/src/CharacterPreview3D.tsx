@@ -6,6 +6,7 @@ export type AvatarAppearance = {
   hairColor: string;
   outfitColor: string;
   hairStyle: "short" | "curly" | "long";
+  accessory: "none" | "glasses" | "cap" | "headphones";
 };
 
 type Props = { appearance: AvatarAppearance };
@@ -71,6 +72,35 @@ export default function CharacterPreview3D({ appearance }: Props) {
     add(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: "#332c28" }), [0.075, 1.84, -0.22]);
 
     add(new THREE.SphereGeometry(0.24, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.53), hair, [0, 1.9, 0]);
+    if (appearance.accessory === "glasses") {
+      const frame = new THREE.MeshStandardMaterial({ color: "#282d31", metalness: 0.55, roughness: 0.32 });
+      for (const x of [-0.078, 0.078]) {
+        const lens = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.009, 6, 18), frame);
+        lens.position.set(x, 1.84, -0.222);
+        avatar.add(lens);
+      }
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.012, 0.012), frame);
+      bridge.position.set(0, 1.84, -0.224);
+      avatar.add(bridge);
+    } else if (appearance.accessory === "cap") {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.245, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), outfit);
+      cap.position.set(0, 1.99, 0);
+      avatar.add(cap);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.025, 24), outfit);
+      brim.rotation.x = Math.PI / 2;
+      brim.position.set(0, 1.92, -0.12);
+      avatar.add(brim);
+    } else if (appearance.accessory === "headphones") {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.025, 8, 24, Math.PI), hair);
+      band.rotation.z = Math.PI;
+      band.position.set(0, 1.92, 0);
+      avatar.add(band);
+      for (const x of [-0.235, 0.235]) {
+        const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.09, 3, 8), outfit);
+        ear.position.set(x, 1.83, 0);
+        avatar.add(ear);
+      }
+    }
     if (appearance.hairStyle === "long") {
       add(new THREE.CapsuleGeometry(0.12, 0.42, 4, 8), hair, [0, 1.55, 0.13]);
     } else if (appearance.hairStyle === "curly") {
@@ -117,7 +147,7 @@ export default function CharacterPreview3D({ appearance }: Props) {
       renderer.dispose();
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
     };
-  }, [appearance.skinTone, appearance.hairColor, appearance.outfitColor, appearance.hairStyle]);
+  }, [appearance.skinTone, appearance.hairColor, appearance.outfitColor, appearance.hairStyle, appearance.accessory]);
 
   return (
     <div className="character-preview" ref={mountRef} aria-label="3D character preview">

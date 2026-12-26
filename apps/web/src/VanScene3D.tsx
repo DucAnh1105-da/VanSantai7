@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import "./VanScene3D.css";
 
-type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
+type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long"; accessory: "none" | "glasses" | "cap" | "headphones" };
 type Person = { id: string; seatIndex?: number; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
 type GestureName = "wave" | "laugh" | "nod" | "sleep" | "cheer" | "highfive";
 type GestureEvent = { gesture: GestureName; startedAt: number };
@@ -144,7 +144,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     }
     // Keep the first-person scene comfortable on integrated GPUs: cap internal resolution
     // and use a smaller single-light shadow map instead of spending bandwidth on 1.35x pixels.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.2));
+    const lowPowerDevice = (navigator.hardwareConcurrency || 4) <= 4 || ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 8;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1 : 1.25));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -195,6 +196,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     };
 
     scene.add(new THREE.HemisphereLight("#dbe8d8", "#44362b", 1.9));
+    const cabinFill = new THREE.AmbientLight("#f3dfc5", 0.22);
+    scene.add(cabinFill);
     const moon = new THREE.DirectionalLight("#bfd3d0", 1.45);
     moon.position.set(-7, 10, -9);
     moon.castShadow = true;
@@ -253,8 +256,15 @@ export default function VanScene3D({ participants, capacity, count, currentParti
 
     // Emissive ceiling fixtures retain the warm lamp appearance without three extra point lights.
     const ceilingLampMaterial = new THREE.MeshStandardMaterial({
-      color: "#f5d5a5", emissive: "#d99758", emissiveIntensity: 1.1, roughness: 0.28,
+      color: "#fff0d2", emissive: "#e6a76b", emissiveIntensity: 1.35, roughness: 0.24,
     });
+    const trimGlow = new THREE.MeshStandardMaterial({ color: "#f1c28d", emissive: "#d68d54", emissiveIntensity: 0.48, roughness: 0.34 });
+    for (const side of [-1, 1]) {
+      const accent = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 7.8), trimGlow);
+      accent.position.set(side * 2.72, 2.48, 0);
+      accent.castShadow = false;
+      cabin.add(accent);
+    }
     for (const z of [-2.7, 0, 2.7]) addSphere(cabin, 0.09, ceilingLampMaterial, 0, 2.64, z);
 
     // Two opposing seat rows. Each passenger now has a distinct padded seat,
@@ -955,7 +965,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const avatar = new THREE.Group();
       avatar.position.set(seat.x, 0, seat.z);
       avatar.rotation.y = seat.yaw;
-      const appearance = person.avatar ?? { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: person.color, hairStyle: "short" as const };
+      const appearance = person.avatar ?? { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: person.color, hairStyle: "short" as const, accessory: "none" as const };
       const skin = material(appearance.skinTone);
       const outfit = material(appearance.outfitColor);
       const hair = material(appearance.hairColor);
@@ -995,6 +1005,35 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           const curl = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), hair);
           curl.position.set(x, y, z);
           headPivot.add(curl);
+        }
+      }
+      if (appearance.accessory === "glasses") {
+        const frame = material("#252a2e", 0.3, 0.55);
+        for (const x of [-0.07, 0.07]) {
+          const lens = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 6, 16), frame);
+          lens.position.set(x, 0.02, -0.207);
+          headPivot.add(lens);
+        }
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.01, 0.01), frame);
+        bridge.position.set(0, 0.02, -0.21);
+        headPivot.add(bridge);
+      } else if (appearance.accessory === "cap") {
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), outfit);
+        cap.position.set(0, 0.17, 0);
+        headPivot.add(cap);
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.025, 20), outfit);
+        brim.rotation.x = Math.PI / 2;
+        brim.position.set(0, 0.1, -0.12);
+        headPivot.add(brim);
+      } else if (appearance.accessory === "headphones") {
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.022, 8, 20, Math.PI), hair);
+        band.rotation.z = Math.PI;
+        band.position.set(0, 0.1, 0);
+        headPivot.add(band);
+        for (const x of [-0.22, 0.22]) {
+          const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.08, 3, 8), outfit);
+          ear.position.set(x, 0, 0);
+          headPivot.add(ear);
         }
       }
       const eyeMat = material("#332c28", 0.5);

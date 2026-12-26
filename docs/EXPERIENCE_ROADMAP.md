@@ -14,10 +14,10 @@ This roadmap groups the next experience work into seven connected pillars. The g
 
 ## 3. Photo Mode and shared memories
 - Capture the current 3D view as a PNG without keeping the WebGL drawing buffer enabled during normal play.
-- Add camera presets, hideable HUD, portrait/landscape framing, and a group-photo pose flow.
-- Offer a local download first; cloud gallery or shared album requires an explicit storage/privacy design.
+- Add camera presets, hideable HUD, and a group-photo pose flow for up to seven passengers.
+- Keep a local photo album; do not add a photo editor or journey timeline.
 
-## 4. Social presence
+## 4. Avatar system and graphics
 - Expand gestures from wave to laugh, nod, sleep, cheer, and high-five.
 - Add a small reaction wheel and transient emote notifications.
 - Keep gestures short-lived and synchronized through the room server.
@@ -84,3 +84,13 @@ This roadmap groups the next experience work into seven connected pillars. The g
 - Avoid continuous GPU readback; capture pixels only when the user explicitly takes a photo.
 - Photos are downloaded locally by default. Do not upload or share an image without a clear user action.
 - Test the seven-seat layout, reconnection, late join, and low-end WebGL behavior before calling a feature complete.
+
+
+## Avatar and graphics milestone (updated scope)
+- Avatar customization includes skin tone, hair color/style, outfit color, and accessories (none, glasses, cap, headphones).
+- Validate every appearance field on the server and include it in room snapshots for consistent multiplayer rendering.
+- Improve character preview and passenger models with low-poly accessories and better material detail.
+- Improve cabin presentation through restrained emissive trim, warm fill lighting, and adaptive render resolution.
+- Do not implement Photo Editor (filters/frames/color grading) or Journey Timeline.
+- Preserve the local Memories album; a cross-user shared album requires a separate storage/privacy design.
+- Prioritize stable frame pacing and integrated-GPU compatibility over expensive post-processing.
