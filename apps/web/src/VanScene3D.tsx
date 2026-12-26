@@ -272,9 +272,17 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     cabin.add(frontSeat);
     addBox(frontSeat, 0.94, 0.2, 0.95, darkWood, 0, 0.42, 0);
     addBox(frontSeat, 0.86, 0.18, 0.86, sageLight, 0, 0.58, 0.04);
+    addBox(frontSeat, 0.82, 0.08, 0.14, sage, 0, 0.69, -0.34, false);
+    addBox(frontSeat, 0.82, 0.018, 0.72, pillowTrimForSeat, 0, 0.682, 0.04, false);
     addBox(frontSeat, 0.86, 1.0, 0.2, sage, 0, 1.05, 0.38);
+    addBox(frontSeat, 0.68, 0.28, 0.075, sageLight, 0, 1.04, 0.245, false);
+    addBox(frontSeat, 0.62, 0.32, 0.22, sageLight, 0, 1.72, 0.43);
+    addBox(frontSeat, 0.58, 0.025, 0.025, seatPiping, 0, 1.89, 0.31, false);
     addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, -0.48, 0.84, 0);
     addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, 0.48, 0.84, 0);
+    // Padded armrest caps finish the front passenger seat without changing its anchor.
+    addBox(frontSeat, 0.14, 0.12, 0.62, woodLight, -0.48, 1.2, 0.02, false);
+    addBox(frontSeat, 0.14, 0.12, 0.62, woodLight, 0.48, 1.2, 0.02, false);
 
     // Furnished cabin details: luggage lockers, soft curtains, a woven runner and storage.
     // These are static low-poly meshes with shared materials; no textures or extra lights.
