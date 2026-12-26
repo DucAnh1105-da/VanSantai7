@@ -867,10 +867,12 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const mountainMats = [material("#263b35"), material("#34483d"), material("#465849")];
     for (let i = 0; i < 9; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (7.2 + (i % 3) * 2.1);
+      // Keep the full mountain silhouette outside the van body and side-window frame.
+      // Previously, the nearest peak's radius reached into the cabin footprint (|x| < 3).
+      const x = side * (9.2 + (i % 3) * 1.7);
       const z = -34 + i * 5.2;
       const peak = new THREE.Mesh(
-        new THREE.ConeGeometry(3.8 + (i % 3) * 0.8, 8 + (i % 4) * 1.7, 5),
+        new THREE.ConeGeometry(3.2 + (i % 3) * 0.3, 8 + (i % 4) * 1.7, 5),
         mountainMats[i % mountainMats.length]!,
       );
       peak.position.set(x, 3.6, z);
