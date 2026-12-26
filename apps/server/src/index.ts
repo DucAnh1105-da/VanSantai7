@@ -42,7 +42,7 @@ type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: stri
 type Participant = { id: string; sessionId: string; seatIndex: number; name: string; color: string; avatar: AvatarAppearance; isOwner: boolean; connected: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type VideoPlayback = { action: "play" | "pause"; currentTime: number; updatedAt: number };
-type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; messages: ChatMessage[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number; createdAt: number; updatedAt: number };
+type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; cabinInteractions: Record<string, boolean>; messages: ChatMessage[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
@@ -90,6 +90,7 @@ function roomSnapshot(room: Room) {
     code: room.code, capacity: MAX_PARTICIPANTS, count: room.participants.size,
     participants: [...room.participants.values()].sort((a, b) => a.seatIndex - b.seatIndex).map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => ({ id, seatIndex, name, color, avatar, isOwner, connected })),
     musicControllerIds: [...room.musicControllerIds],
+    cabinInteractions: room.cabinInteractions,
     messages: room.messages.slice(-60), videoId: room.videoId, videoPlayback: room.videoPlayback, journeyStartedAt: room.journeyStartedAt,
   };
 }
@@ -191,7 +192,7 @@ io.on("connection", (socket) => {
       id: socket.id, sessionId: cleanSessionId(payload.sessionId), seatIndex: 0, name: cleanName(payload.name), color: palette[0], avatar: cleanAvatar(payload.avatar), isOwner: true, connected: true, joinedAt: now,
     };
     const room: Room = {
-      code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(),
+      code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(), cabinInteractions: {},
       messages: [], createdAt: now, updatedAt: now,
     };
     rooms.set(code, room);
@@ -291,6 +292,24 @@ io.on("connection", (socket) => {
     if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van before using gestures." });
     if (payload.gesture !== "wave") return callback?.({ ok: false, error: "That gesture is not available." });
     io.to(code!).emit("avatar:gesture", { participantId: socket.id, gesture: "wave", startedAt: Date.now() });
+    callback?.({ ok: true });
+  });
+
+  socket.on("cabin:interaction", (payload: { interactionId?: string; active?: boolean } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
+    if (!allowEvent(socket, "cabin:interaction", 24)) return callback?.({ ok: false, error: "Please slow down cabin interactions." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van before interacting with cabin objects." });
+    const interactionId = String(payload.interactionId ?? "");
+    // Only the known, generated cabin object families can be changed by clients.
+    if (!/^(?:locker|curtain|cup)-(?:-1|1)-(?:-?\d+(?:\.\d+)?)$/.test(interactionId) || typeof payload.active !== "boolean") {
+      return callback?.({ ok: false, error: "That cabin interaction is not available." });
+    }
+    room.cabinInteractions[interactionId] = payload.active;
+    room.updatedAt = Date.now();
+    io.to(code!).emit("cabin:interaction", {
+      participantId: socket.id, interactionId, active: payload.active, updatedAt: room.updatedAt,
+    });
     callback?.({ ok: true });
   });
 
