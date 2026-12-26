@@ -985,3 +985,25 @@ button:disabled { cursor: not-allowed; filter: saturate(.65); }
 
 /* Shared YouTube playback controls */
 .video-sync-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}.video-sync-controls .secondary{min-height:34px;padding:8px 12px;border:1px solid #d8c39a35;border-radius:8px;background:#e6d9c3;color:#354638;font-size:10px}.video-sync-controls .playback-toggle{background:#d9b184;color:#26382d;min-width:74px}.video-sync-controls small{flex-basis:100%;font-size:9px;line-height:1.5;color:#aab5a7}.video-sync-controls button:disabled{opacity:.45;cursor:not-allowed}
+
+/* Shared road-trip experience controls */
+.gesture-actions { display: flex; align-items: center; gap: 6px; }
+.gesture-quick { min-width: 38px; min-height: 38px; border: 1px solid #d8c6a344; border-radius: 12px; background: #f4eadb; color: #33453b; cursor: pointer; }
+.gesture-quick:hover { background: #e5d4b9; }
+.experience-card, .game-card { display: flex; flex-direction: column; gap: 14px; }
+.experience-control-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.experience-control-grid label { display: flex; flex-direction: column; gap: 6px; color: #796e5f; font-size: 11px; font-weight: 700; }
+.experience-control-grid select { width: 100%; min-width: 0; border: 1px solid #d8cbb8; border-radius: 10px; padding: 10px; background: #fbf7ef; color: #35443b; font: inherit; }
+.rest-stop-actions { padding: 13px; border-radius: 12px; background: #f4eddf; display: flex; flex-direction: column; gap: 10px; }
+.rest-stop-actions > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.experience-feedback, .game-feedback { margin: 0; color: #63715d; font-size: 12px; }
+.trivia-question { margin: 0; color: #3c493e; font-weight: 750; line-height: 1.45; }
+.trivia-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.trivia-options button { min-width: 0; padding: 10px 7px; white-space: normal; }
+.trivia-scores { display: flex; flex-wrap: wrap; gap: 7px; }
+.trivia-scores span { padding: 5px 8px; border-radius: 999px; background: #eee5d6; color: #5c604f; font-size: 10px; }
+@media (max-width: 700px) {
+  .experience-control-grid { grid-template-columns: 1fr 1fr; }
+  .trivia-options { grid-template-columns: 1fr; }
+  .gesture-actions { flex-wrap: wrap; }
+}
