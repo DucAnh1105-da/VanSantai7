@@ -39,7 +39,7 @@ Capacity is fixed at **7 participants per room, including the room owner**. The 
 - [x] Automatic scenic cycle with a moonlit forest drive, lakeside rest stop and gentle passenger-seat motion.
 - [x] Basic avatar customization: skin tone, hair color/style and outfit color, with a 3D preview and server-side validation.
 - [x] Furnished cabin details: overhead lockers, curtains, woven aisle runner, under-bench drawers and warm ceiling accents.
-- [x] Reuse repeated box geometry, reduce shadow-map resolution, cap render resolution and pace the scene at 45 FPS for integrated GPUs.
+- [x] Reuse repeated box geometry, reduce decorative point lights and shadow-map resolution, cap render resolution and pace the scene at 45 FPS for integrated GPUs.
 
 - [x] Shared wave gesture with remote avatar arm and local first-person hand animation.
 - [ ] More expressive passenger animations, gestures and seat interactions.
