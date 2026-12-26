@@ -86,9 +86,13 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       setWebglUnavailable(true);
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+    // Keep the first-person scene comfortable on integrated GPUs: cap internal resolution
+    // and use a smaller single-light shadow map instead of spending bandwidth on 1.35x pixels.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
@@ -106,14 +110,23 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       side: THREE.DoubleSide, depthWrite: false,
     });
     const dark = material("#202d29");
+    // Reuse immutable box geometry for repeated cabin parts (drawers, trim, ribs and panels).
+    // This reduces duplicate GPU buffers without merging meshes or changing their materials.
+    const boxGeometryCache = new Map<string, THREE.BoxGeometry>();
     const addBox = (
       parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material,
       x: number, y: number, z: number, cast = true,
     ) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      const key = [w, h, d].map((value) => value.toFixed(4)).join(":");
+      let geometry = boxGeometryCache.get(key);
+      if (!geometry) {
+        geometry = new THREE.BoxGeometry(w, h, d);
+        boxGeometryCache.set(key, geometry);
+      }
+      const mesh = new THREE.Mesh(geometry, mat);
       mesh.position.set(x, y, z);
       mesh.castShadow = cast;
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = cast;
       parent.add(mesh);
       return mesh;
     };
@@ -129,7 +142,14 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const moon = new THREE.DirectionalLight("#bfd3d0", 1.45);
     moon.position.set(-7, 10, -9);
     moon.castShadow = true;
-    moon.shadow.mapSize.set(1024, 1024);
+    moon.shadow.mapSize.set(512, 512);
+    moon.shadow.camera.near = 1;
+    moon.shadow.camera.far = 28;
+    moon.shadow.camera.left = -8;
+    moon.shadow.camera.right = 8;
+    moon.shadow.camera.top = 7;
+    moon.shadow.camera.bottom = -5;
+    moon.shadow.camera.updateProjectionMatrix();
     scene.add(moon);
     const cabinGlow = new THREE.PointLight("#ffc98c", 24, 11);
     cabinGlow.position.set(0, 2.55, 0.2);
@@ -175,16 +195,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     addBox(cabin, 5.62, 0.08, 0.62, woodLight, 0, 0.89, -3.96);
     addBox(cabin, 0.82, 0.035, 0.035, material("#e9b77d", 0.3), 0, 1.02, -3.85, false);
 
-    // Warm ceiling lamps and floor glow.
-    for (const z of [-2.7, 0, 2.7]) {
-      addSphere(cabin, 0.09, material("#f5d5a5", 0.28), 0, 2.64, z);
-      const lamp = new THREE.PointLight("#ffc98b", 13, 4.4);
-      lamp.position.set(0, 2.42, z);
-      scene.add(lamp);
-    }
-    const floorGlow = new THREE.PointLight("#dca878", 5, 4);
-    floorGlow.position.set(0, 0.42, 0.2);
-    scene.add(floorGlow);
+    // Emissive ceiling fixtures retain the warm lamp appearance without three extra point lights.
+    const ceilingLampMaterial = new THREE.MeshStandardMaterial({
+      color: "#f5d5a5", emissive: "#d99758", emissiveIntensity: 1.1, roughness: 0.28,
+    });
+    for (const z of [-2.7, 0, 2.7]) addSphere(cabin, 0.09, ceilingLampMaterial, 0, 2.64, z);
 
     // Two long opposing benches, three passenger places on each side.
     const pillowTrimForSeat = material("#b89b76", 0.9);
@@ -240,8 +255,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, -0.48, 0.84, 0);
     addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, 0.48, 0.84, 0);
 
-    // Furnished cabin details: compact overhead lockers, soft curtains and a woven aisle runner.
-    // These are static low-poly meshes; no extra dynamic lights or downloaded textures are needed.
+    // Furnished cabin details: luggage lockers, soft curtains, a woven runner and storage.
+    // These are static low-poly meshes with shared materials; no textures or extra lights.
     const lockerBody = material("#72583f", 0.9);
     const lockerDoor = material("#a7835d", 0.78);
     const lockerHardware = material("#c6a879", 0.48, 0.32);
@@ -264,7 +279,6 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       }
     }
 
-    // A muted woven runner makes the central aisle read as a finished living space.
     const runnerMat = material("#6c5947", 1);
     const runnerBorder = material("#c2a47b", 0.95);
     const runnerPattern = material("#9d8060", 1);
@@ -274,7 +288,6 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       addBox(cabin, 0.94, 0.012, 0.035, runnerPattern, 0, 0.033, z, false);
     }
 
-    // Under-bench drawers add practical storage and visual depth at floor level.
     const drawerFront = material("#9a7956", 0.86);
     for (const side of [-1, 1]) {
       for (const z of [-1.65, 0, 1.65]) {
@@ -284,7 +297,6 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       }
     }
 
-    // Warm inset ceiling strips are emissive geometry, not additional point lights.
     const ceilingGlow = new THREE.MeshStandardMaterial({
       color: "#f1c98d", emissive: "#c98749", emissiveIntensity: 0.72, roughness: 0.48,
     });
@@ -670,16 +682,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), lanternMat);
       lantern.position.set(side * 6.6, 1.7, -15.8);
       restStop.add(lantern);
-      const lanternGlow = new THREE.PointLight("#ffc98b", 16, 7);
-      lanternGlow.position.copy(lantern.position);
-      restStop.add(lanternGlow);
-
+      // Lantern and campfire use emissive/basic materials; avoid per-prop point lights.
       const fire = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.7, 6), new THREE.MeshBasicMaterial({ color: "#d87b45" }));
       fire.position.set(side * 6.2, 0.36, -16.3);
       restStop.add(fire);
-      const fireGlow = new THREE.PointLight("#f29a59", 18, 6);
-      fireGlow.position.set(side * 6.2, 0.7, -16.3);
-      restStop.add(fireGlow);
     }
 
     // A second biome: layered mountain silhouettes and a timber lookout bridge.
@@ -929,7 +935,12 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     resize();
     camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
 
+    // A 45 FPS ceiling reduces CPU/GPU churn on integrated graphics while keeping look input smooth.
+    let lastRenderedAt = 0;
+    const targetFrameInterval = 1000 / 45;
     renderer.setAnimationLoop((time) => {
+      if (lastRenderedAt !== 0 && time - lastRenderedAt < targetFrameInterval) return;
+      lastRenderedAt = time;
       const startedAt = journeyStartedAtRef.current;
       if (startedAt) {
         // All clients derive route phase and scenery offset from the same server timestamp.
@@ -1014,18 +1025,22 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         const rainStrength = routeTime >= 112 && routeTime < 154
           ? Math.min(1, (routeTime - 112) / 8, (154 - routeTime) / 8) : 0;
         rainMaterial.opacity = rainStrength * 0.58;
-        const positions = rainGeometry.attributes.position as THREE.BufferAttribute;
-        for (let i = 0; i < positions.count; i++) {
-          let y = positions.getY(i) - 0.24;
-          let z = positions.getZ(i) + 0.035;
-          if (y < 0) {
-            y = 12 + (i % 7) * 0.25;
-            z = -45 + (i * 13 % 42);
+        // Rain particles are static outside the short weather event; avoid uploading the
+        // particle buffer every frame when it is invisible.
+        if (rainStrength > 0.01) {
+          const positions = rainGeometry.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < positions.count; i++) {
+            let y = positions.getY(i) - 0.24;
+            let z = positions.getZ(i) + 0.035;
+            if (y < 0) {
+              y = 12 + (i % 7) * 0.25;
+              z = -45 + (i * 13 % 42);
+            }
+            positions.setY(i, y);
+            positions.setZ(i, z);
           }
-          positions.setY(i, y);
-          positions.setZ(i, z);
+          positions.needsUpdate = true;
         }
-        positions.needsUpdate = true;
         const dusk = routeTime >= 175 ? 0.16 : routeTime >= 80 ? 0.06 : 0;
         skyColor.copy(baseSkyColor).lerp(duskSkyColor, dusk);
         environmentFog.near = rainStrength > 0.1 ? 17 : 24;
@@ -1052,13 +1067,13 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         firefly.scale.setScalar(0.72 + (Math.sin(phase * 1.8) + 1) * 0.22);
       });
       const now = Date.now();
+      const activeJourneyStart = journeyStartedAtRef.current;
+      const avatarRouteTime = activeJourneyStart === null ? 0 : Math.max(0, (now - activeJourneyStart) / 1000) % 240;
+      const avatarRouteDriving = activeJourneyStart !== null && !(avatarRouteTime >= 150 && avatarRouteTime < 175);
       avatarGroups.forEach(({ id, group, wavingArm, headPivot, eyes, torso }, index) => {
         const idlePhase = time * 0.001 + index * 1.7;
         group.position.y = Math.sin(idlePhase * 1.2) * 0.012;
-        const routeDriving = journeyStartedAtRef.current !== null && !(
-          ((Math.max(0, (now - journeyStartedAtRef.current) / 1000) % 240) >= 150) &&
-          ((Math.max(0, (now - journeyStartedAtRef.current) / 1000) % 240) < 175)
-        );
+        const routeDriving = avatarRouteDriving;
         group.rotation.z = routeDriving ? Math.sin(idlePhase * 1.15) * 0.002 : 0;
         torso.scale.y = 1 + Math.sin(idlePhase * 1.6) * 0.012;
         headPivot.rotation.y = Math.sin(idlePhase * 0.55) * 0.1;
