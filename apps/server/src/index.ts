@@ -326,6 +326,7 @@ io.on("connection", (socket) => {
     const code = socketRoom.get(socket.id);
     const room = code ? rooms.get(code) : undefined;
     if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van first." });
+    if ((payload.environment || payload.restStopOpen !== undefined) && room.ownerId !== socket.id) return callback?.({ ok: false, error: "Only the host can change the route and rest-stop controls." });
     if (payload.ambience) {
       const { lights, windowShades, ventilation, radio } = payload.ambience;
       if (lights !== undefined && typeof lights !== "boolean") return callback?.({ ok: false, error: "Invalid cabin light setting." });
@@ -335,7 +336,6 @@ io.on("connection", (socket) => {
       room.ambience = { ...room.ambience, ...payload.ambience };
     }
     if (payload.environment || payload.restStopOpen !== undefined) {
-      if (room.ownerId !== socket.id) return callback?.({ ok: false, error: "Only the host can change the route and rest-stop controls." });
       if (payload.environment) {
         const { weather, timeOfDay } = payload.environment;
         if (weather !== undefined && !["auto", "clear", "rain", "fog"].includes(weather)) return callback?.({ ok: false, error: "Invalid weather setting." });
