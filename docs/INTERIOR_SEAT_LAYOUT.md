@@ -30,3 +30,17 @@ The left row faces toward positive X and the right row faces toward negative X. 
 ## Performance and validation
 
 The seat detail pass adds static geometry only. Geometry is built once with the scene and disposed through the existing scene cleanup. Validate visually from all seven first-person seat anchors, especially headrest clearance, window clearance, aisle width, and avatar overlap. CI typecheck/build/E2E results do not replace a real-device frame-time check on Intel UHD graphics.
+
+## Right-click interactions
+
+On desktop, right-click an interactive cabin object to use it. The browser context menu is suppressed only inside the 3D viewport.
+
+- Overhead luggage locker doors toggle open/closed.
+- Window curtains toggle between open and gathered states.
+- Tea cups toggle a sip/refill feedback state.
+
+The raycaster only tests the registered cabin interactables; roadside scenery is not interactive. Left-click drag remains the camera-look gesture. On touch devices, these right-click actions are not currently exposed.
+
+## Terrain separation
+
+Roadside ground is rendered as two scrolling side strips outside the vehicle footprint rather than one wide plane under the cabin. The riverside water is split into two bankside strips, and the mountain lookout is positioned beside the road. These boundaries prevent route scenery from intersecting the cabin floor and passenger space.
