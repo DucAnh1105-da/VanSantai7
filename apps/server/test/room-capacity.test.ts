@@ -267,6 +267,12 @@ test("shared ambience and host-only environment settings are validated and broad
 
   const denied = await ack(guest, "experience:update", { environment: { weather: "fog" } });
   assert.equal(denied.ok, false);
+  const deniedMixed = await ack(guest, "experience:update", { ambience: { lights: false }, environment: { weather: "storm" } } as unknown as object);
+  assert.equal(deniedMixed.ok, false);
+  const unchanged = await ack(host, "room:join", { code, name: "Experience host" });
+  assert.equal(unchanged.room?.ambience?.lights, true);
+  const invalidRestStop = await ack(host, "experience:update", { restStopOpen: "yes" } as unknown as object);
+  assert.equal(invalidRestStop.ok, false);
   const invalid = await ack(host, "experience:update", { environment: { weather: "storm" } } as unknown as object);
   assert.equal(invalid.ok, false);
   const allowed = await ack(host, "experience:update", { environment: { weather: "rain", timeOfDay: "dusk" }, restStopOpen: true });
