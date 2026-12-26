@@ -45,4 +45,6 @@ test("3D avatar preview and first-person cabin render with WebGL", async ({ page
   await photoButton.click();
   const download = await photoDownload;
   expect(download.suggestedFilename()).toMatch(/^vansantai7-.*\.png$/);
+  await page.getByRole("button", { name: /MEMORIES/ }).click();
+  await expect(page.locator(".van3d-memories-grid img")).toHaveCount(1);
 });
