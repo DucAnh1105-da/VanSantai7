@@ -35,6 +35,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
+  const [photoReady, setPhotoReady] = useState(false);
   const [journeyPhase, setJourneyPhase] = useState("WAITING TO DEPART");
   const [interactionNotice, setInteractionNotice] = useState("");
   const interactionTimerRef = useRef<number | null>(null);
@@ -81,6 +82,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
+    setPhotoReady(false);
 
     const scene = new THREE.Scene();
     // Keep environment state objects stable: this code runs inside the render loop.
@@ -1126,6 +1128,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       }, "image/png");
     };
     captureRef.current = capturePhoto;
+    setPhotoReady(true);
     const onKeyDown = (event: KeyboardEvent) => {
       const step = 0.075;
       const yawLimit = mySeat.side === "front" ? 1.28 : 1.34;
@@ -1342,6 +1345,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       interactionTimerRef.current = null;
       resetRef.current = null;
       captureRef.current = null;
+      setPhotoReady(false);
       interactionActionsRef.current.clear();
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
@@ -1390,7 +1394,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           type="button"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => captureRef.current?.()}
-          disabled={webglUnavailable}
+          disabled={webglUnavailable || !photoReady}
           aria-label="Take a photo of the current van view"
         >
           <span aria-hidden="true">▣</span> TAKE PHOTO
