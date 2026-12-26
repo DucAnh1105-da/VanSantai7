@@ -1074,58 +1074,27 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
     };
     const capturePhoto = () => {
-      // Render to a temporary target only when requested; this avoids preserveDrawingBuffer
-      // overhead during normal play on integrated GPUs.
-      const width = Math.max(1, renderer.domElement.width);
-      const height = Math.max(1, renderer.domElement.height);
-      const target = new THREE.WebGLRenderTarget(width, height, {
-        format: THREE.RGBAFormat,
-        type: THREE.UnsignedByteType,
-        depthBuffer: true,
-        stencilBuffer: false,
-      });
-      const previousTarget = renderer.getRenderTarget();
-      const pixels = new Uint8Array(width * height * 4);
+      // Capture only on demand. Rendering to the default framebuffer and encoding
+      // synchronously keeps the download inside the user's click activation, while
+      // avoiding preserveDrawingBuffer overhead during normal gameplay.
       try {
-        renderer.setRenderTarget(target);
+        renderer.setRenderTarget(null);
         renderer.render(scene, camera);
-        renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
-      } finally {
-        renderer.setRenderTarget(previousTarget);
-        target.dispose();
-      }
-      const flipped = new Uint8ClampedArray(pixels.length);
-      const rowLength = width * 4;
-      for (let y = 0; y < height; y++) {
-        const sourceStart = (height - 1 - y) * rowLength;
-        flipped.set(pixels.subarray(sourceStart, sourceStart + rowLength), y * rowLength);
-      }
-      const output = document.createElement("canvas");
-      output.width = width;
-      output.height = height;
-      const context = output.getContext("2d");
-      if (!context) {
-        setInteractionNotice("Unable to create the photo. Please try again.");
-        return;
-      }
-      context.putImageData(new ImageData(flipped, width, height), 0, 0);
-      output.toBlob((blob) => {
-        if (!blob) {
-          setInteractionNotice("Photo capture failed. Please try again.");
-          return;
-        }
-        const url = URL.createObjectURL(blob);
+        const dataUrl = renderer.domElement.toDataURL("image/png");
         const link = document.createElement("a");
-        link.href = url;
+        link.href = dataUrl;
         link.download = `vansantai7-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+        link.style.display = "none";
         document.body.appendChild(link);
         link.click();
         link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
         setInteractionNotice("Photo saved to your device.");
-        if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
-        interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
-      }, "image/png");
+      } catch (error) {
+        console.error("VanSantai7 photo capture failed", error);
+        setInteractionNotice("Photo capture failed. Please try again.");
+      }
+      if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
+      interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
     };
     captureRef.current = capturePhoto;
     setPhotoReady(true);
