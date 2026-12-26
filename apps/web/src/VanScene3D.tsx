@@ -388,7 +388,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     scene.add(exterior);
     const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 70), material("#343d36"));
     road.rotation.x = -Math.PI / 2;
-    road.position.set(0, -0.03, -35);
+    // Keep road and lane markings below the cabin floor slab to prevent z-fighting or visible clipping.
+    road.position.set(0, -0.27, -35);
     exterior.add(road);
     // Keep the ground outside the vehicle footprint. The former 64-unit-wide plane
     // extended underneath the cabin and overlapped route-specific water/terrain meshes.
@@ -425,7 +426,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const markMat = material("#d8c9a5");
     for (let i = 0; i < 12; i++) {
       const mark = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 1.5), markMat);
-      mark.position.set(0, 0.015, -5 - i * 5);
+      mark.position.set(0, -0.235, -5 - i * 5);
       mark.userData.baseZ = mark.position.z;
       exterior.add(mark);
       roadMarks.push(mark);
