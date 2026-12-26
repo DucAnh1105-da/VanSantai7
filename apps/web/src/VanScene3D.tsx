@@ -12,6 +12,8 @@ type Props = {
   currentParticipantId: string;
   journeyStartedAt: number | null;
   gestures: Record<string, GestureEvent>;
+  cabinInteractions: Record<string, boolean>;
+  onCabinInteraction: (interactionId: string, active: boolean) => void;
 };
 type Seat = { x: number; z: number; yaw: number; side: "left" | "right" | "front" };
 const BENCH_Z = [-1.65, 0, 1.65];
@@ -21,7 +23,7 @@ const SEATS: Seat[] = [
   { x: 1.12, z: -3.28, yaw: 0, side: "front" },
 ];
 
-export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures }: Props) {
+export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures, cabinInteractions, onCabinInteraction }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -31,6 +33,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const participantKey = JSON.stringify(participants.map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => [id, seatIndex, name, color, avatar, isOwner, connected]));
   const resetRef = useRef<(() => void) | null>(null);
   const captureRef = useRef<(() => void) | null>(null);
+  const interactionActionsRef = useRef<Map<string, (active: boolean) => string>>(new Map());
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
   journeyStartedAtRef.current = journeyStartedAt;
   const gesturesRef = useRef(gestures);
@@ -247,7 +250,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     makeBench(2.12, "right");
 
     // Small lived-in details make the cabin feel shared rather than like an empty showroom.
-    const interactionActions = new Map<string, () => string>();
+    const interactionActions = new Map<string, (active: boolean) => string>();
     const interactionStates = new Map<string, boolean>();
     const pillowMat = material("#879078");
     const pillowTrim = material("#c5a77e");
@@ -274,11 +277,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         tea.position.y = 0.088;
         cupGroup.add(tea);
         interactionStates.set(id, false);
-        interactionActions.set(id, () => {
-          const sipped = !interactionStates.get(id);
-          interactionStates.set(id, sipped);
-          tea.visible = !sipped;
-          return sipped ? "You take a relaxing sip of tea." : "Your cup has been refilled.";
+        interactionActions.set(id, (active) => {
+          interactionStates.set(id, active);
+          tea.visible = !active;
+          return active ? "You take a relaxing sip of tea." : "Your cup has been refilled.";
         });
       }
     }
@@ -319,8 +321,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         addBox(door, 0.035, 0.32, 1.29, lockerDoor, 0, 0, 0, false);
         addBox(door, 0.045, 0.045, 0.2, lockerHardware, -side * 0.035, -0.07, 0, false);
         interactionStates.set(id, false);
-        interactionActions.set(id, () => {
-          const opened = !interactionStates.get(id);
+        interactionActions.set(id, (opened) => {
           interactionStates.set(id, opened);
           door.rotation.y = opened ? side * 0.82 : 0;
           return opened ? "You opened the luggage locker." : "You closed the luggage locker.";
@@ -342,14 +343,16 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         addBox(curtain, 0.052, 0.9, 0.035, curtainFold, -side * 0.035, 0.04, -0.09, false);
         addBox(curtain, 0.07, 0.075, 0.34, lockerHardware, -side * 0.045, -0.3, 0, false);
         interactionStates.set(id, false);
-        interactionActions.set(id, () => {
-          const opened = !interactionStates.get(id);
+        interactionActions.set(id, (opened) => {
           interactionStates.set(id, opened);
           curtain.scale.z = opened ? 0.14 : 1;
           return opened ? "You opened the curtain to enjoy the view." : "You closed the window curtain.";
         });
       }
     }
+
+    interactionActionsRef.current = interactionActions;
+    for (const [id, active] of Object.entries(cabinInteractions)) interactionActions.get(id)?.(active);
 
     const runnerMat = material("#6c5947", 1);
     const runnerBorder = material("#c2a47b", 0.95);
@@ -1012,8 +1015,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       while (target && !target.userData.interactionId) target = target.parent;
       const id = target?.userData.interactionId as string | undefined;
       const action = id ? interactionActions.get(id) : undefined;
-      if (!action) return;
-      setInteractionNotice(action());
+      if (!id || !action) return;
+      const active = !interactionStates.get(id);
+      setInteractionNotice(action(active));
+      onCabinInteraction(id, active);
       if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
       interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
     };
@@ -1274,6 +1279,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       interactionTimerRef.current = null;
       resetRef.current = null;
       captureRef.current = null;
+      interactionActionsRef.current.clear();
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
       const textures = new Set<THREE.Texture>();
@@ -1294,6 +1300,12 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       if (renderer.domElement.parentElement === mount) mount.removeChild(renderer.domElement);
     };
   }, [participantKey, capacity, currentParticipantId]);
+
+  useEffect(() => {
+    for (const [interactionId, active] of Object.entries(cabinInteractions)) {
+      interactionActionsRef.current.get(interactionId)?.(active);
+    }
+  }, [cabinInteractions]);
 
   return (
     <section className="van3d-shell" aria-label="First-person van journey">
