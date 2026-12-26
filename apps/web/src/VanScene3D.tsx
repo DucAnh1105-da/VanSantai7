@@ -26,6 +26,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
   const [journeyPhase, setJourneyPhase] = useState("WAITING TO DEPART");
+  const [interactionNotice, setInteractionNotice] = useState("");
+  const interactionTimerRef = useRef<number | null>(null);
   const participantKey = JSON.stringify(participants.map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => [id, seatIndex, name, color, avatar, isOwner, connected]));
   const resetRef = useRef<(() => void) | null>(null);
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
@@ -256,13 +258,26 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.055, 12), darkWood);
         holder.position.set(side * 2.56, 0.79, z);
         cabin.add(holder);
+        const id = `cup-${side}-${z}`;
+        const cupGroup = new THREE.Group();
+        cupGroup.position.set(side * 2.56, 0.9, z);
+        cupGroup.userData.interactionId = id;
+        cupGroup.userData.interactionLabel = "Cup of tea";
+        cabin.add(cupGroup);
         const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.17, 12), material("#d8c5a5", 0.45));
-        cup.position.set(side * 2.56, 0.9, z);
-        cabin.add(cup);
+        cupGroup.add(cup);
         const tea = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), material("#70503a"));
         tea.rotation.x = -Math.PI / 2;
-        tea.position.set(side * 2.56, 0.988, z);
-        cabin.add(tea);
+        tea.position.y = 0.088;
+        cupGroup.add(tea);
+        interactableTargets.push(cupGroup);
+        interactionStates.set(id, false);
+        interactionActions.set(id, () => {
+          const sipped = !interactionStates.get(id);
+          interactionStates.set(id, sipped);
+          tea.visible = !sipped;
+          return sipped ? "You take a relaxing sip of tea." : "Your cup has been refilled.";
+        });
       }
     }
 
@@ -289,12 +304,29 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const lockerBody = material("#72583f", 0.9);
     const lockerDoor = material("#a7835d", 0.78);
     const lockerHardware = material("#c6a879", 0.48, 0.32);
+    const interactableTargets: THREE.Object3D[] = [];
+    const interactionActions = new Map<string, () => string>();
+    const interactionStates = new Map<string, boolean>();
     for (const side of [-1, 1]) {
       for (const z of [-2.62, 2.62]) {
         addBox(cabin, 0.48, 0.42, 1.42, lockerBody, side * 2.54, 2.34, z, false);
-        addBox(cabin, 0.035, 0.32, 1.29, lockerDoor, side * 2.29, 2.34, z, false);
-        addBox(cabin, 0.045, 0.045, 0.2, lockerHardware, side * 2.255, 2.27, z, false);
         addBox(cabin, 0.5, 0.045, 1.46, woodLight, side * 2.54, 2.115, z, false);
+        const id = `locker-${side}-${z}`;
+        const door = new THREE.Group();
+        door.position.set(side * 2.29, 2.34, z);
+        door.userData.interactionId = id;
+        door.userData.interactionLabel = "Overhead luggage locker";
+        cabin.add(door);
+        addBox(door, 0.035, 0.32, 1.29, lockerDoor, 0, 0, 0, false);
+        addBox(door, 0.045, 0.045, 0.2, lockerHardware, -side * 0.035, -0.07, 0, false);
+        interactableTargets.push(door);
+        interactionStates.set(id, false);
+        interactionActions.set(id, () => {
+          const opened = !interactionStates.get(id);
+          interactionStates.set(id, opened);
+          door.rotation.y = opened ? side * 0.82 : 0;
+          return opened ? "You opened the luggage locker." : "You closed the luggage locker.";
+        });
       }
     }
 
@@ -302,9 +334,23 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const curtainFold = material("#a18a6c", 1);
     for (const side of [-1, 1]) {
       for (const z of [-3.18, -0.72, 0.72, 3.18]) {
-        addBox(cabin, 0.045, 1.22, 0.3, curtainFabric, side * 2.79, 1.78, z, false);
-        addBox(cabin, 0.052, 0.9, 0.035, curtainFold, side * 2.755, 1.82, z - 0.09, false);
-        addBox(cabin, 0.07, 0.075, 0.34, lockerHardware, side * 2.745, 1.48, z, false);
+        const id = `curtain-${side}-${z}`;
+        const curtain = new THREE.Group();
+        curtain.position.set(side * 2.79, 1.78, z);
+        curtain.userData.interactionId = id;
+        curtain.userData.interactionLabel = "Window curtain";
+        cabin.add(curtain);
+        addBox(curtain, 0.045, 1.22, 0.3, curtainFabric, 0, 0, 0, false);
+        addBox(curtain, 0.052, 0.9, 0.035, curtainFold, -side * 0.035, 0.04, -0.09, false);
+        addBox(curtain, 0.07, 0.075, 0.34, lockerHardware, -side * 0.045, -0.3, 0, false);
+        interactableTargets.push(curtain);
+        interactionStates.set(id, false);
+        interactionActions.set(id, () => {
+          const opened = !interactionStates.get(id);
+          interactionStates.set(id, opened);
+          curtain.scale.z = opened ? 0.14 : 1;
+          return opened ? "You opened the curtain to enjoy the view." : "You closed the window curtain.";
+        });
       }
     }
 
@@ -344,13 +390,21 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, -0.03, -35);
     exterior.add(road);
-    // Continuous terrain gives the roadside props a grounded horizon instead of a floating diorama.
+    // Keep the ground outside the vehicle footprint. The former 64-unit-wide plane
+    // extended underneath the cabin and overlapped route-specific water/terrain meshes.
+    // Two side-only strips scroll with the roadside scenery and never cross the van floor.
     const terrainMat = material("#24372d");
-    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(64, 88), terrainMat);
-    terrain.rotation.x = -Math.PI / 2;
-    terrain.position.set(0, -0.105, -36);
-    terrain.receiveShadow = true;
-    exterior.add(terrain);
+    const terrainChunks: Array<{ mesh: THREE.Mesh; baseZ: number }> = [];
+    for (const side of [-1, 1]) {
+      for (const baseZ of [-36, -124]) {
+        const terrain = new THREE.Mesh(new THREE.PlaneGeometry(26, 88), terrainMat);
+        terrain.rotation.x = -Math.PI / 2;
+        terrain.position.set(side * 19, -0.24, baseZ);
+        terrain.receiveShadow = true;
+        exterior.add(terrain);
+        terrainChunks.push({ mesh: terrain, baseZ });
+      }
+    }
     const shoulderMat = material("#625b49");
     for (const side of [-1, 1]) {
       const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 70), shoulderMat);
@@ -741,10 +795,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       mountainPass.add(snow);
     }
     const lookout = new THREE.Group();
-    lookout.position.set(0, 0, -25);
+    // Place the lookout beside the road rather than spanning across the vehicle cabin.
+    lookout.position.set(8.5, 0, -25);
     mountainPass.add(lookout);
-    addBox(lookout, 10, 0.22, 0.5, darkWood, 0, 1.3, 0, false);
-    for (const x of [-4.7, -2.4, 0, 2.4, 4.7]) {
+    addBox(lookout, 7, 0.22, 0.5, darkWood, 0, 1.3, 0, false);
+    for (const x of [-3.2, -1.6, 0, 1.6, 3.2]) {
       addBox(lookout, 0.16, 1.3, 0.16, woodLight, x, 0.68, 0, false);
     }
     for (const y of [0.8, 1.28]) addBox(lookout, 10, 0.12, 0.12, woodLight, 0, y, 0, false);
@@ -754,12 +809,13 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     riverside.visible = false;
     exterior.add(riverside);
     const riverMat = new THREE.MeshPhysicalMaterial({ color: "#345c5a", roughness: 0.16, metalness: 0.12 });
-    const river = new THREE.Mesh(new THREE.PlaneGeometry(24, 58), riverMat);
-    river.rotation.x = -Math.PI / 2;
-    river.position.set(0, -0.02, -27);
-    riverside.add(river);
+    // Two bankside water strips leave the road and cabin footprint clear.
     const riverbankMat = material("#68735b");
     for (const side of [-1, 1]) {
+      const river = new THREE.Mesh(new THREE.PlaneGeometry(12, 58), riverMat);
+      river.rotation.x = -Math.PI / 2;
+      river.position.set(side * 10.2, -0.08, -27);
+      riverside.add(river);
       const bank = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.18, 62), riverbankMat);
       bank.position.set(side * 13.2, 0.02, -28);
       riverside.add(bank);
@@ -919,6 +975,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     };
     resetRef.current = resetView;
     const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
       view.dragging = true;
       view.pointerX = event.clientX;
       view.pointerY = event.clientY;
@@ -941,6 +998,25 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       view.dragging = false;
       setLooking(false);
     };
+    const interactionRaycaster = new THREE.Raycaster();
+    const interactionPointer = new THREE.Vector2();
+    const onContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      const bounds = renderer.domElement.getBoundingClientRect();
+      interactionPointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
+      interactionPointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
+      interactionRaycaster.setFromCamera(interactionPointer, camera);
+      const hit = interactionRaycaster.intersectObjects(interactableTargets, true)[0];
+      if (!hit) return;
+      let target: THREE.Object3D | null = hit.object;
+      while (target && !target.userData.interactionId) target = target.parent;
+      const id = target?.userData.interactionId as string | undefined;
+      const action = id ? interactionActions.get(id) : undefined;
+      if (!action) return;
+      setInteractionNotice(action());
+      if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
+      interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       const step = 0.075;
       const yawLimit = mySeat.side === "front" ? 1.28 : 1.34;
@@ -957,6 +1033,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     mount.addEventListener("pointermove", onPointerMove);
     mount.addEventListener("pointerup", onPointerUp);
     mount.addEventListener("pointercancel", onPointerUp);
+    mount.addEventListener("contextmenu", onContextMenu);
     mount.addEventListener("keydown", onKeyDown);
     mount.tabIndex = 0;
     const observer = new ResizeObserver(resize);
@@ -986,6 +1063,9 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         riverside.visible = routeTime >= 175;
         // The scenery moves in the opposite direction to the van. Different speeds create
         // strong near-field parallax, so motion remains visible from every seat orientation.
+        for (const { mesh, baseZ } of terrainChunks) {
+          mesh.position.z = ((baseZ + totalDrivingTime * 1.15 + 124) % 176 + 176) % 176 - 124;
+        }
         for (const tree of treeGroups) {
           const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
           tree.position.z = ((baseZ + totalDrivingTime * 5.2 + 31) % 39 + 39) % 39 - 31;
@@ -1133,7 +1213,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       mount.removeEventListener("pointermove", onPointerMove);
       mount.removeEventListener("pointerup", onPointerUp);
       mount.removeEventListener("pointercancel", onPointerUp);
+      mount.removeEventListener("contextmenu", onContextMenu);
       mount.removeEventListener("keydown", onKeyDown);
+      if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
+      interactionTimerRef.current = null;
       resetRef.current = null;
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
@@ -1170,7 +1253,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           <span className={`van3d-live ${journeyPhase === "LAKESIDE REST STOP" ? "resting" : ""}`}><i /> {journeyPhase}</span>
           <span>{count}/{capacity} TRAVELERS</span>
         </div>
-        <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK AROUND"}</div>
+        <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK · RIGHT-CLICK OBJECTS"}</div>
+        {interactionNotice && <div className="van3d-interaction-notice" role="status">{interactionNotice}</div>}
         <button className="van3d-reset" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => resetRef.current?.()} aria-label="Reset first-person view">↺</button>
       </div>
       <div className="van3d-caption">
