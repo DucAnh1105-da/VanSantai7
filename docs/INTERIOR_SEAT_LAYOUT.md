@@ -39,7 +39,7 @@ On desktop, right-click an interactive cabin object to use it. The browser conte
 - Window curtains toggle between open and gathered states.
 - Tea cups toggle a sip/refill feedback state.
 
-The raycaster only tests the registered cabin interactables; roadside scenery is not interactive. Left-click drag remains the camera-look gesture. On touch devices, these right-click actions are not currently exposed.
+The raycaster only tests the registered cabin interactables; roadside scenery is not interactive. Left-click drag remains the camera-look gesture. Locker, curtain, and cup states are now stored by the room server, broadcast to all connected passengers, and included in room snapshots for late joiners. The server validates the interaction ID family and boolean state and rate-limits changes. On touch devices, these right-click actions are not currently exposed.
 
 ## Terrain separation
 
