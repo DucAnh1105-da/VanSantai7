@@ -194,16 +194,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     addBox(cabin, 5.62, 0.08, 0.62, woodLight, 0, 0.89, -3.96);
     addBox(cabin, 0.82, 0.035, 0.035, material("#e9b77d", 0.3), 0, 1.02, -3.85, false);
 
-    // Warm ceiling lamps and floor glow.
-    for (const z of [-2.7, 0, 2.7]) {
-      addSphere(cabin, 0.09, material("#f5d5a5", 0.28), 0, 2.64, z);
-      const lamp = new THREE.PointLight("#ffc98b", 13, 4.4);
-      lamp.position.set(0, 2.42, z);
-      scene.add(lamp);
-    }
-    const floorGlow = new THREE.PointLight("#dca878", 5, 4);
-    floorGlow.position.set(0, 0.42, 0.2);
-    scene.add(floorGlow);
+    // Emissive ceiling fixtures retain the warm lamp appearance without three extra point lights.
+    const ceilingLampMaterial = new THREE.MeshStandardMaterial({
+      color: "#f5d5a5", emissive: "#d99758", emissiveIntensity: 1.1, roughness: 0.28,
+    });
+    for (const z of [-2.7, 0, 2.7]) addSphere(cabin, 0.09, ceilingLampMaterial, 0, 2.64, z);
 
     // Two long opposing benches, three passenger places on each side.
     const pillowTrimForSeat = material("#b89b76", 0.9);
@@ -686,16 +681,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), lanternMat);
       lantern.position.set(side * 6.6, 1.7, -15.8);
       restStop.add(lantern);
-      const lanternGlow = new THREE.PointLight("#ffc98b", 16, 7);
-      lanternGlow.position.copy(lantern.position);
-      restStop.add(lanternGlow);
-
+      // Lantern and campfire use emissive/basic materials; avoid per-prop point lights.
       const fire = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.7, 6), new THREE.MeshBasicMaterial({ color: "#d87b45" }));
       fire.position.set(side * 6.2, 0.36, -16.3);
       restStop.add(fire);
-      const fireGlow = new THREE.PointLight("#f29a59", 18, 6);
-      fireGlow.position.set(side * 6.2, 0.7, -16.3);
-      restStop.add(fireGlow);
     }
 
     // A second biome: layered mountain silhouettes and a timber lookout bridge.
