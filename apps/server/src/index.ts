@@ -295,6 +295,19 @@ io.on("connection", (socket) => {
     callback?.({ ok: true, room: roomSnapshot(room) });
   });
 
+  socket.on("avatar:update", (payload: { avatar?: unknown } = {}, callback?: Ack) => {
+    if (!allowEvent(socket, "avatar:update", 8)) return fail(callback, "Please wait before changing your avatar again.");
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    const participant = room?.participants.get(socket.id);
+    if (!room || !participant) return fail(callback, "Join a van before updating your avatar.");
+    participant.avatar = cleanAvatar(payload.avatar);
+    room.updatedAt = Date.now();
+    const snapshot = roomSnapshot(room);
+    io.to(code!).emit("room:state", snapshot);
+    callback?.({ ok: true, room: snapshot });
+  });
+
   socket.on("avatar:gesture", (payload: { gesture?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
     if (!allowEvent(socket, "avatar:gesture", 5)) return callback?.({ ok: false, error: "Please wait before sending another gesture." });
     const code = socketRoom.get(socket.id);

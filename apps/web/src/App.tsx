@@ -173,11 +173,29 @@ export default function App() {
   }, [socket]);
 
   function changeAvatar<K extends keyof AvatarAppearance>(key: K, value: AvatarAppearance[K]) {
-    setAvatar(current => {
-      const next = { ...current, [key]: value };
-      localStorage.setItem("van-avatar", JSON.stringify(next));
-      return next;
-    });
+    const next = { ...avatar, [key]: value };
+    setAvatar(next);
+    localStorage.setItem("van-avatar", JSON.stringify(next));
+    if (roomRef.current) {
+      socket.emit("avatar:update", { avatar: next }, (result: Ack) => {
+        if (!result.ok) setError(result.error ?? "Could not update your avatar.");
+      });
+    }
+  }
+  function applyAvatarPreset(preset: "traveler" | "photographer" | "nightowl") {
+    const presets: Record<typeof preset, AvatarAppearance> = {
+      traveler: { skinTone: "#d8b99a", hairColor: "#6b4936", outfitColor: "#536b57", hairStyle: "short", accessory: "cap" },
+      photographer: { skinTone: "#b9815d", hairColor: "#30251f", outfitColor: "#5c7180", hairStyle: "long", accessory: "glasses" },
+      nightowl: { skinTone: "#f2c9a5", hairColor: "#202d37", outfitColor: "#7d6a9f", hairStyle: "curly", accessory: "headphones" },
+    };
+    const next = presets[preset];
+    setAvatar(next);
+    localStorage.setItem("van-avatar", JSON.stringify(next));
+    if (roomRef.current) {
+      socket.emit("avatar:update", { avatar: next }, (result: Ack) => {
+        if (!result.ok) setError(result.error ?? "Could not update your avatar.");
+      });
+    }
   }
   function validName() {
     const clean = name.trim().slice(0, 24);
@@ -346,6 +364,11 @@ export default function App() {
         <div className="avatar-customizer">
           <div className="avatar-customizer-heading"><div><b>Make your passenger</b><small>A little look that feels like you.</small></div><span>3D AVATAR</span></div>
           <CharacterPreview3D appearance={avatar} />
+          <div className="avatar-presets" aria-label="Avatar presets">
+            <button type="button" onClick={() => applyAvatarPreset("traveler")} aria-label="Traveler avatar preset">✦ Traveler</button>
+            <button type="button" onClick={() => applyAvatarPreset("photographer")} aria-label="Photographer avatar preset">◎ Creator</button>
+            <button type="button" onClick={() => applyAvatarPreset("nightowl")} aria-label="Night owl avatar preset">♫ Night owl</button>
+          </div>
           <div className="avatar-selects">
             <label>Skin tone<select value={avatar.skinTone} onChange={e => changeAvatar("skinTone", e.target.value)}>{SKIN_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
             <label>Hair color<select value={avatar.hairColor} onChange={e => changeAvatar("hairColor", e.target.value)}>{HAIR_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
@@ -364,6 +387,7 @@ export default function App() {
     </section> : <section className="room-layout">
       <div className="room-main"><div className="room-heading"><div><p className="eyebrow">YOUR SHARED JOURNEY · {room.code}</p><h1>You’re on the road.</h1><p className="room-subtitle">Look around, find your friends, and enjoy the ride.</p></div><div className="room-heading-actions">{!room.journeyStartedAt && isHost ? <button className="start-journey" onClick={startJourney}>Start journey <span>↗</span></button> : <span className="journey-status">{room.journeyStartedAt ? "Journey underway" : "Waiting for host"}</span>}<label className="seat-picker">Your seat<select value={String(myPerson?.seatIndex ?? 0)} onChange={event => changeSeat(event.target.value)}>{Array.from({ length: room.capacity }, (_value, seatIndex) => { const occupant = room.participants.find(person => person.seatIndex === seatIndex); return <option key={seatIndex} value={seatIndex} disabled={Boolean(occupant && occupant.id !== socket.id)}>{occupant && occupant.id !== socket.id ? `Seat ${seatIndex + 1} · ${occupant.name}` : occupant ? `Seat ${seatIndex + 1} · You` : `Seat ${seatIndex + 1} · Available`}</option>; })}</select></label><div className="gesture-actions"><button className="wave-hello" onClick={() => sendGesture("wave")}>Wave <span>✋</span></button><button className="gesture-quick" onClick={() => sendGesture("cheer")} aria-label="Cheer">🎉</button><button className="gesture-quick" onClick={() => sendGesture("laugh")} aria-label="Laugh">😄</button><button className="gesture-quick" onClick={() => sendGesture("highfive")} aria-label="High five">🙌</button></div><button className="leave" onClick={leaveRoom}>Leave journey ↗</button></div></div>
         <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} currentParticipantId={socket.id ?? ""} journeyStartedAt={room.journeyStartedAt ?? null} gestures={gestures} cabinInteractions={room.cabinInteractions ?? {}} onCabinInteraction={updateCabinInteraction} ambience={room.ambience} environment={room.environment} restStopOpen={room.restStopOpen} restStopOpenedAt={room.restStopOpenedAt} journeyPausedDurationMs={room.journeyPausedDurationMs} />
+        <details className="room-tools avatar-room-tools"><summary className="journey-tools-toggle">Your avatar · customize appearance</summary><div className="room-tools-content"><section className="tool-card"><div className="tool-title"><span>✦</span><div><b>Your passenger profile</b><small>Changes appear to everyone in the van.</small></div></div><div className="avatar-presets" aria-label="In-room avatar presets"><button type="button" onClick={() => applyAvatarPreset("traveler")} aria-label="Traveler avatar preset">✦ Traveler</button><button type="button" onClick={() => applyAvatarPreset("photographer")} aria-label="Photographer avatar preset">◎ Creator</button><button type="button" onClick={() => applyAvatarPreset("nightowl")} aria-label="Night owl avatar preset">♫ Night owl</button></div><div className="avatar-selects"><label>Skin tone<select aria-label="Room avatar skin tone" value={avatar.skinTone} onChange={e => changeAvatar("skinTone", e.target.value)}>{SKIN_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label>Hair color<select aria-label="Room avatar hair color" value={avatar.hairColor} onChange={e => changeAvatar("hairColor", e.target.value)}>{HAIR_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label>Hair style<select aria-label="Room avatar hair style" value={avatar.hairStyle} onChange={e => changeAvatar("hairStyle", e.target.value as AvatarAppearance["hairStyle"])}><option value="short">Short</option><option value="curly">Curly</option><option value="long">Long</option></select></label><label>Outfit<select aria-label="Room avatar outfit" value={avatar.outfitColor} onChange={e => changeAvatar("outfitColor", e.target.value)}>{OUTFIT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label><label>Accessory<select aria-label="Room avatar accessory" value={avatar.accessory} onChange={e => changeAvatar("accessory", e.target.value as AvatarAppearance["accessory"])}><option value="none">None</option><option value="glasses">Glasses</option><option value="cap">Cap</option><option value="headphones">Headphones</option></select></label></div></section></div></details>
         {gestureNotice && <div className="gesture-notice" role="status">{gestureNotice}</div>}
 
         <details className="room-tools journey-tools"><summary className="journey-tools-toggle">Trip controls · music · invite</summary><div className="room-tools-content"><section className="tool-card"><div className="tool-title"><span>♫</span><div><b>Watch together</b><small>Share a YouTube video</small></div></div><form className="video-form" onSubmit={shareVideo}><input value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste a YouTube link" disabled={!canControlMusic}/><button className="secondary" disabled={!canControlMusic}>Share</button></form>{videoId && <><div className="video-frame"><iframe ref={videoFrameRef} src={`https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&playsinline=1&controls=0&rel=0`} title="Shared YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; autoplay" allowFullScreen onLoad={() => applyVideoPlayback(videoPlayback)}/></div><div className="video-sync-controls"><button className="secondary" onClick={() => controlVideo("seek", -10)} disabled={!canControlMusic} aria-label="Seek backward 10 seconds">−10s</button><button className="secondary playback-toggle" onClick={() => controlVideo(videoPlayback.action === "play" ? "pause" : "play")} disabled={!canControlMusic}>{videoPlayback.action === "play" ? "Pause" : "Play"}</button><button className="secondary" onClick={() => controlVideo("seek", 10)} disabled={!canControlMusic} aria-label="Seek forward 10 seconds">+10s</button><small>Playback controls are shared with everyone in the van.</small></div></>}

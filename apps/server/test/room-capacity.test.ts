@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { io, type Socket } from "socket.io-client";
 import { after, before, test } from "node:test";
 
-type Ack = { ok: boolean; error?: string; miniGame?: { questionIndex: number; question: string }; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; cabinInteractions?: Record<string, boolean>; ambience?: { lights: boolean; windowShades: boolean; ventilation: string; radio: string }; environment?: { weather: string; timeOfDay: string }; restStopOpen?: boolean; restStopOpenedAt?: number | null; journeyPausedDurationMs?: number; participants: Array<{ id: string; seatIndex?: number; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string } }> } };
+type Ack = { ok: boolean; error?: string; miniGame?: { questionIndex: number; question: string }; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; cabinInteractions?: Record<string, boolean>; ambience?: { lights: boolean; windowShades: boolean; ventilation: string; radio: string }; environment?: { weather: string; timeOfDay: string }; restStopOpen?: boolean; restStopOpenedAt?: number | null; journeyPausedDurationMs?: number; participants: Array<{ id: string; seatIndex?: number; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string; accessory?: string } }> } };
 const sockets: Socket[] = [];
 let serverProcess: ChildProcess;
 let baseUrl = "";
@@ -167,7 +167,7 @@ test("avatar appearance is validated and shared with room participants", async (
   });
   assert.equal(created.ok, true);
   assert.deepEqual(created.room?.participants[0]?.avatar, {
-    skinTone: "#754c38", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "curly",
+    skinTone: "#754c38", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "curly", accessory: "none",
   });
 
   const joined = await ack(guest, "room:join", {
@@ -178,7 +178,24 @@ test("avatar appearance is validated and shared with room participants", async (
   });
   assert.equal(joined.ok, true);
   assert.deepEqual(joined.room?.participants.find((person) => person.name === "Unusual guest")?.avatar, {
-    skinTone: "#d8b99a", hairColor: "#30251f", outfitColor: "#536b57", hairStyle: "short",
+    skinTone: "#d8b99a", hairColor: "#30251f", outfitColor: "#536b57", hairStyle: "short", accessory: "none",
+  });
+
+  const hostUpdate = new Promise<Ack["room"]>(resolve => host.once("room:state", resolve));
+  const updated = await ack(guest, "avatar:update", {
+    avatar: { skinTone: "#754c38", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "curly", accessory: "headphones" },
+  });
+  assert.equal(updated.ok, true);
+  assert.equal(updated.room?.participants.find(person => person.name === "Unusual guest")?.avatar?.accessory, "headphones");
+  const broadcast = await hostUpdate;
+  assert.equal(broadcast?.participants.find(person => person.name === "Unusual guest")?.avatar?.accessory, "headphones");
+
+  const invalidUpdate = await ack(guest, "avatar:update", {
+    avatar: { skinTone: "invalid", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "injected", accessory: "admin" },
+  });
+  assert.equal(invalidUpdate.ok, true);
+  assert.deepEqual(invalidUpdate.room?.participants.find(person => person.name === "Unusual guest")?.avatar, {
+    skinTone: "#d8b99a", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "short", accessory: "none",
   });
 });
 
