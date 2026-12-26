@@ -201,23 +201,44 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     });
     for (const z of [-2.7, 0, 2.7]) addSphere(cabin, 0.09, ceilingLampMaterial, 0, 2.64, z);
 
-    // Two long opposing benches, three passenger places on each side.
+    // Two opposing seat rows. Each passenger now has a distinct padded seat,
+    // backrest and headrest while retaining the existing seven-seat coordinates.
     const pillowTrimForSeat = material("#b89b76", 0.9);
+    const seatPiping = material("#c7ad87", 0.82);
+    const seatBackMaterials = [sage, sageLight, sage];
     const makeBench = (x: number, side: "left" | "right") => {
       const bench = new THREE.Group();
       bench.position.set(x, 0, 0);
       cabin.add(bench);
+      const outer = side === "left" ? -1 : 1;
+      const aisle = -outer;
       addBox(bench, 0.94, 0.22, 5.7, darkWood, 0, 0.38, 0);
       addBox(bench, 0.88, 0.2, 5.55, sage, 0, 0.56, 0);
-      // Individually padded seat sections add readable upholstery instead of one flat slab.
-      const cushionMats = [sageLight, sage, sageLight];
+
       BENCH_Z.forEach((z, index) => {
-        addBox(bench, 0.82, 0.13, 1.58, cushionMats[index]!, 0, 0.69, z, false);
-        addBox(bench, 0.79, 0.018, 0.025, pillowTrimForSeat, 0, 0.765, z - 0.73, false);
+        const cushion = seatBackMaterials[index]!;
+        // Seat base and raised front bolster create a separate, contoured seating position.
+        addBox(bench, 0.84, 0.15, 1.43, cushion, 0, 0.7, z, false);
+        addBox(bench, 0.82, 0.075, 0.16, sageLight, 0, 0.77, z - 0.64, false);
+        addBox(bench, 0.025, 0.018, 1.34, pillowTrimForSeat, 0, 0.782, z, false);
+
+        // Individual backrest pads replace the former continuous upholstered wall.
+        addBox(bench, 0.18, 0.88, 1.36, cushion, outer * 0.34, 1.18, z + outer * 0.08);
+        addBox(bench, 0.19, 0.055, 1.22, seatPiping, outer * 0.34, 1.62, z + outer * 0.08, false);
+        // A padded headrest gives each passenger a clear, recognizable seat silhouette.
+        addBox(bench, 0.24, 0.34, 0.62, sageLight, outer * 0.34, 1.82, z + outer * 0.08);
+        addBox(bench, 0.25, 0.025, 0.54, seatPiping, outer * 0.34, 1.99, z + outer * 0.08, false);
+
+        // Compact aisle-side armrests, one per seat, with low-poly support brackets.
+        addBox(bench, 0.14, 0.13, 1.08, woodLight, aisle * 0.47, 0.91, z, false);
+        addBox(bench, 0.09, 0.2, 0.1, darkWood, aisle * 0.47, 0.78, z - 0.38, false);
+        addBox(bench, 0.09, 0.2, 0.1, darkWood, aisle * 0.47, 0.78, z + 0.38, false);
       });
-      addBox(bench, 0.2, 1.15, 5.7, woodLight, side === "left" ? -0.42 : 0.42, 1.05, 0);
-      addBox(bench, 0.13, 0.7, 5.25, sageLight, side === "left" ? -0.3 : 0.3, 1.1, 0);
-      addBox(bench, 0.12, 0.23, 5.5, woodLight, side === "left" ? 0.48 : -0.48, 0.78, 0);
+
+      // Outer-side trim keeps the row visually integrated without merging the seat backs.
+      addBox(bench, 0.12, 0.22, 5.5, woodLight, outer * 0.49, 0.78, 0, false);
+      // A low center console edge separates the seats from the walking aisle.
+      addBox(bench, 0.08, 0.1, 5.25, darkWood, aisle * 0.48, 0.61, 0, false);
     };
     makeBench(-2.12, "left");
     makeBench(2.12, "right");
