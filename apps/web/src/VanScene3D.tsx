@@ -20,6 +20,8 @@ type Props = {
   ambience: CabinAmbience;
   environment: JourneyEnvironment;
   restStopOpen: boolean;
+  restStopOpenedAt: number | null;
+  journeyPausedDurationMs: number;
 };
 type Seat = { x: number; z: number; yaw: number; side: "left" | "right" | "front" };
 const BENCH_Z = [-1.65, 0, 1.65];
@@ -29,7 +31,7 @@ const SEATS: Seat[] = [
   { x: 1.12, z: -3.28, yaw: 0, side: "front" },
 ];
 
-export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures, cabinInteractions, onCabinInteraction, ambience, environment, restStopOpen }: Props) {
+export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures, cabinInteractions, onCabinInteraction, ambience, environment, restStopOpen, restStopOpenedAt, journeyPausedDurationMs }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -44,15 +46,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   journeyStartedAtRef.current = journeyStartedAt;
   const gesturesRef = useRef(gestures);
   gesturesRef.current = gestures;
-  const restStopClockRef = useRef<{ pausedAt: number | null; totalPausedMs: number }>({ pausedAt: null, totalPausedMs: 0 });
-  useEffect(() => {
-    const clock = restStopClockRef.current;
-    if (restStopOpen && clock.pausedAt === null) clock.pausedAt = Date.now();
-    else if (!restStopOpen && clock.pausedAt !== null) {
-      clock.totalPausedMs += Date.now() - clock.pausedAt;
-      clock.pausedAt = null;
-    }
-  }, [restStopOpen]);
+  const restStopOpenedAtRef = useRef(restStopOpenedAt);
+  restStopOpenedAtRef.current = restStopOpenedAt;
+  const journeyPausedDurationRef = useRef(journeyPausedDurationMs);
+  journeyPausedDurationRef.current = journeyPausedDurationMs;
   const ambienceRef = useRef(ambience);
   ambienceRef.current = ambience;
   const environmentRef = useRef(environment);
@@ -67,8 +64,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     }
     const updatePhase = () => {
       const now = Date.now();
-      const clock = restStopClockRef.current;
-      const pausedMs = clock.totalPausedMs + (clock.pausedAt === null ? 0 : now - clock.pausedAt);
+      const pausedMs = journeyPausedDurationRef.current + (restStopOpenedAtRef.current === null ? 0 : now - restStopOpenedAtRef.current);
       const elapsed = Math.max(0, (now - journeyStartedAt - pausedMs) / 1000);
       const routeTime = elapsed % 240;
       const nextPhase = routeTime < 80 ? "MOONLIT FOREST ROAD"
@@ -1136,8 +1132,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       if (startedAt) {
         // All clients derive route phase and scenery offset from the same server timestamp.
         const now = Date.now();
-        const clock = restStopClockRef.current;
-        const pausedMs = clock.totalPausedMs + (clock.pausedAt === null ? 0 : now - clock.pausedAt);
+        const pausedMs = journeyPausedDurationRef.current + (restStopOpenedAtRef.current === null ? 0 : now - restStopOpenedAtRef.current);
         const elapsed = Math.max(0, (now - startedAt - pausedMs) / 1000);
         const routeTime = elapsed % 240;
         const routeCycle = Math.floor(elapsed / 240);
@@ -1273,8 +1268,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       });
       const now = Date.now();
       const activeJourneyStart = journeyStartedAtRef.current;
-      const clock = restStopClockRef.current;
-      const pausedMs = clock.totalPausedMs + (clock.pausedAt === null ? 0 : now - clock.pausedAt);
+      const pausedMs = journeyPausedDurationRef.current + (restStopOpenedAtRef.current === null ? 0 : now - restStopOpenedAtRef.current);
       const avatarRouteTime = activeJourneyStart === null ? 0 : Math.max(0, (now - activeJourneyStart - pausedMs) / 1000) % 240;
       const avatarRouteDriving = activeJourneyStart !== null && !(avatarRouteTime >= 150 && avatarRouteTime < 175);
       avatarGroups.forEach(({ id, group, wavingArm, headPivot, eyes, torso }, index) => {
