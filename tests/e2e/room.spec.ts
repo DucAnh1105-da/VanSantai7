@@ -60,6 +60,12 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(guest.locator(".seat-picker select")).toHaveValue("2");
     console.log("E2E: guest selected an available seat");
 
+    await host.locator(".avatar-room-tools summary").click();
+    await host.getByRole("button", { name: "Night owl avatar preset" }).click();
+    await expect(host.getByLabel("Room avatar accessory")).toHaveValue("headphones");
+    await expect(guest.locator(".people-list span").filter({ hasText: "Host" }).locator("i")).toHaveCSS("background-color", "rgb(125, 106, 159)");
+    console.log("E2E: live avatar preset synchronized to guest");
+
     await host.getByRole("button", { name: /Start journey/ }).click();
     await expect(host.locator(".van3d-live")).toContainText("MOONLIT FOREST ROAD");
     await expect(guest.locator(".van3d-live")).toContainText("MOONLIT FOREST ROAD");
