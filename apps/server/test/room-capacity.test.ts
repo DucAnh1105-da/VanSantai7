@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { io, type Socket } from "socket.io-client";
 import { after, before, test } from "node:test";
 
-type Ack = { ok: boolean; error?: string; miniGame?: { questionIndex: number; question: string }; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; cabinInteractions?: Record<string, boolean>; ambience?: { lights: boolean; windowShades: boolean; ventilation: string; radio: string }; environment?: { weather: string; timeOfDay: string }; restStopOpen?: boolean; restStopOpenedAt?: number | null; journeyPausedDurationMs?: number; participants: Array<{ id: string; seatIndex?: number; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string } }> } };
+type Ack = { ok: boolean; error?: string; miniGame?: { questionIndex: number; question: string }; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; cabinInteractions?: Record<string, boolean>; ambience?: { lights: boolean; windowShades: boolean; ventilation: string; radio: string }; environment?: { weather: string; timeOfDay: string }; restStopOpen?: boolean; restStopOpenedAt?: number | null; journeyPausedDurationMs?: number; participants: Array<{ id: string; seatIndex?: number; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string; accessory?: string } }> } };
 const sockets: Socket[] = [];
 let serverProcess: ChildProcess;
 let baseUrl = "";
@@ -167,7 +167,7 @@ test("avatar appearance is validated and shared with room participants", async (
   });
   assert.equal(created.ok, true);
   assert.deepEqual(created.room?.participants[0]?.avatar, {
-    skinTone: "#754c38", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "curly",
+    skinTone: "#754c38", hairColor: "#b98b4b", outfitColor: "#d17c65", hairStyle: "curly", accessory: "none",
   });
 
   const joined = await ack(guest, "room:join", {
