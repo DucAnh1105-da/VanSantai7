@@ -57,6 +57,23 @@
   background: #b4ce91;
   box-shadow: 0 0 12px #b4ce91;
 }
+.van3d-interaction-notice {
+  position: absolute;
+  z-index: 3;
+  left: 18px;
+  bottom: 62px;
+  max-width: min(420px, calc(100% - 36px));
+  padding: 10px 14px;
+  border: 1px solid #e9ddc455;
+  border-radius: 12px;
+  background: #17231fdc;
+  color: #f0e5d1;
+  font-size: 11px;
+  line-height: 1.4;
+  box-shadow: 0 8px 28px #070e0c66;
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
 .van3d-look-hint {
   position: absolute;
   z-index: 2;
@@ -126,6 +143,35 @@
   .van3d-caption { padding: 10px 12px; font-size: 7px; letter-spacing: .9px; }
   .van3d-reset { right: 11px; bottom: 12px; }
   .van3d-look-hint { bottom: 17px; font-size: 7px; }
+  .van3d-interaction-notice { left: 12px; bottom: 56px; max-width: calc(100% - 24px); font-size: 10px; }
 }
 
 .van3d-live.resting i { background: #e5bd85; box-shadow: 0 0 9px #e5bd85; }
+
+.van3d-photo-button {
+  position: absolute;
+  z-index: 4;
+  top: 54px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border: 1px solid #e9ddc477;
+  border-radius: 999px;
+  background: #17231fdc;
+  color: #f5e9d3;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.25px;
+  cursor: pointer;
+  box-shadow: 0 8px 24px #070e0c55;
+  backdrop-filter: blur(10px);
+}
+.van3d-photo-button span { font-size: 15px; line-height: 1; }
+.van3d-photo-button:hover:not(:disabled) { background: #52664f; }
+.van3d-photo-button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 700px) {
+  .van3d-photo-button { top: 43px; right: 12px; padding: 8px 10px; font-size: 8px; }
+}

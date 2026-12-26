@@ -39,7 +39,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(host.locator(".room-heading")).toBeVisible();
     await expect(host.locator(".van3d-shell")).toBeVisible();
     await expect(host.locator(".van3d-live")).toContainText("WAITING TO DEPART");
-    await expect(host.locator(".van3d-look-hint")).toHaveText("DRAG TO LOOK AROUND");
+    await expect(host.locator(".van3d-look-hint")).toHaveText("DRAG TO LOOK · RIGHT-CLICK OBJECTS");
     await expect(host.locator(".van3d-fallback")).toBeVisible();
     await expect(host.locator(".chat-drawer")).toHaveJSProperty("open", false);
     await expect(host.locator(".journey-tools")).toHaveJSProperty("open", false);

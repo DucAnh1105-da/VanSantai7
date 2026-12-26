@@ -12,6 +12,8 @@ type Props = {
   currentParticipantId: string;
   journeyStartedAt: number | null;
   gestures: Record<string, GestureEvent>;
+  cabinInteractions: Record<string, boolean>;
+  onCabinInteraction: (interactionId: string, active: boolean) => void;
 };
 type Seat = { x: number; z: number; yaw: number; side: "left" | "right" | "front" };
 const BENCH_Z = [-1.65, 0, 1.65];
@@ -21,13 +23,17 @@ const SEATS: Seat[] = [
   { x: 1.12, z: -3.28, yaw: 0, side: "front" },
 ];
 
-export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures }: Props) {
+export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures, cabinInteractions, onCabinInteraction }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
   const [journeyPhase, setJourneyPhase] = useState("WAITING TO DEPART");
+  const [interactionNotice, setInteractionNotice] = useState("");
+  const interactionTimerRef = useRef<number | null>(null);
   const participantKey = JSON.stringify(participants.map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => [id, seatIndex, name, color, avatar, isOwner, connected]));
   const resetRef = useRef<(() => void) | null>(null);
+  const captureRef = useRef<(() => void) | null>(null);
+  const interactionActionsRef = useRef<Map<string, (active: boolean) => string>>(new Map());
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
   journeyStartedAtRef.current = journeyStartedAt;
   const gesturesRef = useRef(gestures);
@@ -244,6 +250,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     makeBench(2.12, "right");
 
     // Small lived-in details make the cabin feel shared rather than like an empty showroom.
+    const interactionActions = new Map<string, (active: boolean) => string>();
+    const interactionStates = new Map<string, boolean>();
     const pillowMat = material("#879078");
     const pillowTrim = material("#c5a77e");
     for (const side of [-1, 1]) {
@@ -256,13 +264,24 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.055, 12), darkWood);
         holder.position.set(side * 2.56, 0.79, z);
         cabin.add(holder);
+        const id = `cup-${side}-${z}`;
+        const cupGroup = new THREE.Group();
+        cupGroup.position.set(side * 2.56, 0.9, z);
+        cupGroup.userData.interactionId = id;
+        cupGroup.userData.interactionLabel = "Cup of tea";
+        cabin.add(cupGroup);
         const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.17, 12), material("#d8c5a5", 0.45));
-        cup.position.set(side * 2.56, 0.9, z);
-        cabin.add(cup);
+        cupGroup.add(cup);
         const tea = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), material("#70503a"));
         tea.rotation.x = -Math.PI / 2;
-        tea.position.set(side * 2.56, 0.988, z);
-        cabin.add(tea);
+        tea.position.y = 0.088;
+        cupGroup.add(tea);
+        interactionStates.set(id, false);
+        interactionActions.set(id, (active) => {
+          interactionStates.set(id, active);
+          tea.visible = !active;
+          return active ? "You take a relaxing sip of tea." : "Your cup has been refilled.";
+        });
       }
     }
 
@@ -272,9 +291,17 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     cabin.add(frontSeat);
     addBox(frontSeat, 0.94, 0.2, 0.95, darkWood, 0, 0.42, 0);
     addBox(frontSeat, 0.86, 0.18, 0.86, sageLight, 0, 0.58, 0.04);
+    addBox(frontSeat, 0.82, 0.08, 0.14, sage, 0, 0.69, -0.34, false);
+    addBox(frontSeat, 0.82, 0.018, 0.72, pillowTrimForSeat, 0, 0.682, 0.04, false);
     addBox(frontSeat, 0.86, 1.0, 0.2, sage, 0, 1.05, 0.38);
+    addBox(frontSeat, 0.68, 0.28, 0.075, sageLight, 0, 1.04, 0.245, false);
+    addBox(frontSeat, 0.62, 0.32, 0.22, sageLight, 0, 1.72, 0.43);
+    addBox(frontSeat, 0.58, 0.025, 0.025, seatPiping, 0, 1.89, 0.31, false);
     addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, -0.48, 0.84, 0);
     addBox(frontSeat, 0.1, 0.64, 0.76, woodLight, 0.48, 0.84, 0);
+    // Padded armrest caps finish the front passenger seat without changing its anchor.
+    addBox(frontSeat, 0.14, 0.12, 0.62, woodLight, -0.48, 1.2, 0.02, false);
+    addBox(frontSeat, 0.14, 0.12, 0.62, woodLight, 0.48, 1.2, 0.02, false);
 
     // Furnished cabin details: luggage lockers, soft curtains, a woven runner and storage.
     // These are static low-poly meshes with shared materials; no textures or extra lights.
@@ -284,9 +311,21 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     for (const side of [-1, 1]) {
       for (const z of [-2.62, 2.62]) {
         addBox(cabin, 0.48, 0.42, 1.42, lockerBody, side * 2.54, 2.34, z, false);
-        addBox(cabin, 0.035, 0.32, 1.29, lockerDoor, side * 2.29, 2.34, z, false);
-        addBox(cabin, 0.045, 0.045, 0.2, lockerHardware, side * 2.255, 2.27, z, false);
         addBox(cabin, 0.5, 0.045, 1.46, woodLight, side * 2.54, 2.115, z, false);
+        const id = `locker-${side}-${z}`;
+        const door = new THREE.Group();
+        door.position.set(side * 2.29, 2.34, z);
+        door.userData.interactionId = id;
+        door.userData.interactionLabel = "Overhead luggage locker";
+        cabin.add(door);
+        addBox(door, 0.035, 0.32, 1.29, lockerDoor, 0, 0, 0, false);
+        addBox(door, 0.045, 0.045, 0.2, lockerHardware, -side * 0.035, -0.07, 0, false);
+        interactionStates.set(id, false);
+        interactionActions.set(id, (opened) => {
+          interactionStates.set(id, opened);
+          door.rotation.y = opened ? side * 0.82 : 0;
+          return opened ? "You opened the luggage locker." : "You closed the luggage locker.";
+        });
       }
     }
 
@@ -294,11 +333,26 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const curtainFold = material("#a18a6c", 1);
     for (const side of [-1, 1]) {
       for (const z of [-3.18, -0.72, 0.72, 3.18]) {
-        addBox(cabin, 0.045, 1.22, 0.3, curtainFabric, side * 2.79, 1.78, z, false);
-        addBox(cabin, 0.052, 0.9, 0.035, curtainFold, side * 2.755, 1.82, z - 0.09, false);
-        addBox(cabin, 0.07, 0.075, 0.34, lockerHardware, side * 2.745, 1.48, z, false);
+        const id = `curtain-${side}-${z}`;
+        const curtain = new THREE.Group();
+        curtain.position.set(side * 2.79, 1.78, z);
+        curtain.userData.interactionId = id;
+        curtain.userData.interactionLabel = "Window curtain";
+        cabin.add(curtain);
+        addBox(curtain, 0.045, 1.22, 0.3, curtainFabric, 0, 0, 0, false);
+        addBox(curtain, 0.052, 0.9, 0.035, curtainFold, -side * 0.035, 0.04, -0.09, false);
+        addBox(curtain, 0.07, 0.075, 0.34, lockerHardware, -side * 0.045, -0.3, 0, false);
+        interactionStates.set(id, false);
+        interactionActions.set(id, (opened) => {
+          interactionStates.set(id, opened);
+          curtain.scale.z = opened ? 0.14 : 1;
+          return opened ? "You opened the curtain to enjoy the view." : "You closed the window curtain.";
+        });
       }
     }
+
+    interactionActionsRef.current = interactionActions;
+    for (const [id, active] of Object.entries(cabinInteractions)) interactionActions.get(id)?.(active);
 
     const runnerMat = material("#6c5947", 1);
     const runnerBorder = material("#c2a47b", 0.95);
@@ -334,15 +388,24 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     scene.add(exterior);
     const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 70), material("#343d36"));
     road.rotation.x = -Math.PI / 2;
-    road.position.set(0, -0.03, -35);
+    // Keep road and lane markings below the cabin floor slab to prevent z-fighting or visible clipping.
+    road.position.set(0, -0.27, -35);
     exterior.add(road);
-    // Continuous terrain gives the roadside props a grounded horizon instead of a floating diorama.
+    // Keep the ground outside the vehicle footprint. The former 64-unit-wide plane
+    // extended underneath the cabin and overlapped route-specific water/terrain meshes.
+    // Two side-only strips scroll with the roadside scenery and never cross the van floor.
     const terrainMat = material("#24372d");
-    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(64, 88), terrainMat);
-    terrain.rotation.x = -Math.PI / 2;
-    terrain.position.set(0, -0.105, -36);
-    terrain.receiveShadow = true;
-    exterior.add(terrain);
+    const terrainChunks: Array<{ mesh: THREE.Mesh; baseZ: number }> = [];
+    for (const side of [-1, 1]) {
+      for (const baseZ of [-36, -124]) {
+        const terrain = new THREE.Mesh(new THREE.PlaneGeometry(26, 88), terrainMat);
+        terrain.rotation.x = -Math.PI / 2;
+        terrain.position.set(side * 19, -0.24, baseZ);
+        terrain.receiveShadow = true;
+        exterior.add(terrain);
+        terrainChunks.push({ mesh: terrain, baseZ });
+      }
+    }
     const shoulderMat = material("#625b49");
     for (const side of [-1, 1]) {
       const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 70), shoulderMat);
@@ -363,7 +426,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const markMat = material("#d8c9a5");
     for (let i = 0; i < 12; i++) {
       const mark = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 1.5), markMat);
-      mark.position.set(0, 0.015, -5 - i * 5);
+      mark.position.set(0, -0.235, -5 - i * 5);
       mark.userData.baseZ = mark.position.z;
       exterior.add(mark);
       roadMarks.push(mark);
@@ -733,36 +796,39 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       mountainPass.add(snow);
     }
     const lookout = new THREE.Group();
-    lookout.position.set(0, 0, -25);
+    // Place the lookout beside the road rather than spanning across the vehicle cabin.
+    lookout.position.set(8.5, 0, -25);
     mountainPass.add(lookout);
-    addBox(lookout, 10, 0.22, 0.5, darkWood, 0, 1.3, 0, false);
-    for (const x of [-4.7, -2.4, 0, 2.4, 4.7]) {
+    addBox(lookout, 7, 0.22, 0.5, darkWood, 0, 1.3, 0, false);
+    for (const x of [-3.2, -1.6, 0, 1.6, 3.2]) {
       addBox(lookout, 0.16, 1.3, 0.16, woodLight, x, 0.68, 0, false);
     }
-    for (const y of [0.8, 1.28]) addBox(lookout, 10, 0.12, 0.12, woodLight, 0, y, 0, false);
+    for (const y of [0.8, 1.28]) addBox(lookout, 7, 0.12, 0.12, woodLight, 0, y, 0, false);
 
     // A river bend with a small arched footbridge adds a distinct third moving landscape.
     const riverside = new THREE.Group();
     riverside.visible = false;
     exterior.add(riverside);
     const riverMat = new THREE.MeshPhysicalMaterial({ color: "#345c5a", roughness: 0.16, metalness: 0.12 });
-    const river = new THREE.Mesh(new THREE.PlaneGeometry(24, 58), riverMat);
-    river.rotation.x = -Math.PI / 2;
-    river.position.set(0, -0.02, -27);
-    riverside.add(river);
+    // Two bankside water strips leave the road and cabin footprint clear.
     const riverbankMat = material("#68735b");
     for (const side of [-1, 1]) {
+      const river = new THREE.Mesh(new THREE.PlaneGeometry(12, 58), riverMat);
+      river.rotation.x = -Math.PI / 2;
+      river.position.set(side * 10.2, -0.08, -27);
+      riverside.add(river);
       const bank = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.18, 62), riverbankMat);
       bank.position.set(side * 13.2, 0.02, -28);
       riverside.add(bank);
     }
     const bridge = new THREE.Group();
-    bridge.position.set(0, 0, -19);
+    // Keep the footbridge on the riverbank, outside the road and vehicle footprint.
+    bridge.position.set(8.5, 0, -19);
     riverside.add(bridge);
-    addBox(bridge, 8.5, 0.18, 1.15, woodLight, 0, 0.72, 0, false);
+    addBox(bridge, 7.5, 0.18, 1.15, woodLight, 0, 0.72, 0, false);
     for (const side of [-1, 1]) {
-      for (let x = -3.7; x <= 3.71; x += 1.85) addBox(bridge, 0.13, 0.9, 0.13, darkWood, x, 1.12, side * 0.5, false);
-      addBox(bridge, 8.5, 0.12, 0.12, woodLight, 0, 1.52, side * 0.5, false);
+      for (let x = -3.2; x <= 3.21; x += 1.6) addBox(bridge, 0.13, 0.9, 0.13, darkWood, x, 1.12, side * 0.5, false);
+      addBox(bridge, 7.5, 0.12, 0.12, woodLight, 0, 1.52, side * 0.5, false);
     }
 
     // Rain is a deterministic route event shared by every client; points stay outside the cabin.
@@ -911,6 +977,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     };
     resetRef.current = resetView;
     const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return;
       view.dragging = true;
       view.pointerX = event.clientX;
       view.pointerY = event.clientY;
@@ -933,6 +1000,83 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       view.dragging = false;
       setLooking(false);
     };
+    const interactionRaycaster = new THREE.Raycaster();
+    const interactionPointer = new THREE.Vector2();
+    const onContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      const bounds = renderer.domElement.getBoundingClientRect();
+      interactionPointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
+      interactionPointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
+      interactionRaycaster.setFromCamera(interactionPointer, camera);
+      // Raycast the visible scene so solid cabin objects correctly occlude targets behind them.
+      const hit = interactionRaycaster.intersectObjects(scene.children, true)[0];
+      if (!hit) return;
+      let target: THREE.Object3D | null = hit.object;
+      while (target && !target.userData.interactionId) target = target.parent;
+      const id = target?.userData.interactionId as string | undefined;
+      const action = id ? interactionActions.get(id) : undefined;
+      if (!id || !action) return;
+      const active = !interactionStates.get(id);
+      setInteractionNotice(action(active));
+      onCabinInteraction(id, active);
+      if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
+      interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
+    };
+    const capturePhoto = () => {
+      // Render to a temporary target only when requested; this avoids preserveDrawingBuffer
+      // overhead during normal play on integrated GPUs.
+      const width = Math.max(1, renderer.domElement.width);
+      const height = Math.max(1, renderer.domElement.height);
+      const target = new THREE.WebGLRenderTarget(width, height, {
+        format: THREE.RGBAFormat,
+        type: THREE.UnsignedByteType,
+        depthBuffer: true,
+        stencilBuffer: false,
+      });
+      const previousTarget = renderer.getRenderTarget();
+      const pixels = new Uint8Array(width * height * 4);
+      try {
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+        renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+      } finally {
+        renderer.setRenderTarget(previousTarget);
+        target.dispose();
+      }
+      const flipped = new Uint8ClampedArray(pixels.length);
+      const rowLength = width * 4;
+      for (let y = 0; y < height; y++) {
+        const sourceStart = (height - 1 - y) * rowLength;
+        flipped.set(pixels.subarray(sourceStart, sourceStart + rowLength), y * rowLength);
+      }
+      const output = document.createElement("canvas");
+      output.width = width;
+      output.height = height;
+      const context = output.getContext("2d");
+      if (!context) {
+        setInteractionNotice("Unable to create the photo. Please try again.");
+        return;
+      }
+      context.putImageData(new ImageData(flipped, width, height), 0, 0);
+      output.toBlob((blob) => {
+        if (!blob) {
+          setInteractionNotice("Photo capture failed. Please try again.");
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `vansantai7-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        setInteractionNotice("Photo saved to your device.");
+        if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
+        interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
+      }, "image/png");
+    };
+    captureRef.current = capturePhoto;
     const onKeyDown = (event: KeyboardEvent) => {
       const step = 0.075;
       const yawLimit = mySeat.side === "front" ? 1.28 : 1.34;
@@ -949,6 +1093,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     mount.addEventListener("pointermove", onPointerMove);
     mount.addEventListener("pointerup", onPointerUp);
     mount.addEventListener("pointercancel", onPointerUp);
+    mount.addEventListener("contextmenu", onContextMenu);
     mount.addEventListener("keydown", onKeyDown);
     mount.tabIndex = 0;
     const observer = new ResizeObserver(resize);
@@ -978,6 +1123,9 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         riverside.visible = routeTime >= 175;
         // The scenery moves in the opposite direction to the van. Different speeds create
         // strong near-field parallax, so motion remains visible from every seat orientation.
+        for (const { mesh, baseZ } of terrainChunks) {
+          mesh.position.z = ((baseZ + totalDrivingTime * 1.15 + 124) % 176 + 176) % 176 - 124;
+        }
         for (const tree of treeGroups) {
           const baseZ = Number(tree.userData.baseZ ?? tree.position.z);
           tree.position.z = ((baseZ + totalDrivingTime * 5.2 + 31) % 39 + 39) % 39 - 31;
@@ -1125,8 +1273,13 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       mount.removeEventListener("pointermove", onPointerMove);
       mount.removeEventListener("pointerup", onPointerUp);
       mount.removeEventListener("pointercancel", onPointerUp);
+      mount.removeEventListener("contextmenu", onContextMenu);
       mount.removeEventListener("keydown", onKeyDown);
+      if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
+      interactionTimerRef.current = null;
       resetRef.current = null;
+      captureRef.current = null;
+      interactionActionsRef.current.clear();
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
       const textures = new Set<THREE.Texture>();
@@ -1148,6 +1301,12 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     };
   }, [participantKey, capacity, currentParticipantId]);
 
+  useEffect(() => {
+    for (const [interactionId, active] of Object.entries(cabinInteractions)) {
+      interactionActionsRef.current.get(interactionId)?.(active);
+    }
+  }, [cabinInteractions]);
+
   return (
     <section className="van3d-shell" aria-label="First-person van journey">
       <div className="van3d-viewport" ref={mountRef} aria-label="Drag to look around the van cabin" role="application">
@@ -1162,7 +1321,18 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           <span className={`van3d-live ${journeyPhase === "LAKESIDE REST STOP" ? "resting" : ""}`}><i /> {journeyPhase}</span>
           <span>{count}/{capacity} TRAVELERS</span>
         </div>
-        <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK AROUND"}</div>
+        <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK · RIGHT-CLICK OBJECTS"}</div>
+        <button
+          className="van3d-photo-button"
+          type="button"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => captureRef.current?.()}
+          disabled={webglUnavailable}
+          aria-label="Take a photo of the current van view"
+        >
+          <span aria-hidden="true">▣</span> TAKE PHOTO
+        </button>
+        {interactionNotice && <div className="van3d-interaction-notice" role="status">{interactionNotice}</div>}
         <button className="van3d-reset" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => resetRef.current?.()} aria-label="Reset first-person view">↺</button>
       </div>
       <div className="van3d-caption">

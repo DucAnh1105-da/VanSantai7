@@ -29,4 +29,11 @@ test("3D avatar preview and first-person cabin render with WebGL", async ({ page
   await page.keyboard.press("ArrowLeft");
   await expect(sceneCanvas).toBeVisible();
   await expect(page.locator(".van3d-fallback")).toHaveCount(0);
+
+  // Photo Mode renders into a temporary target and downloads a PNG without
+  // enabling preserveDrawingBuffer during normal gameplay.
+  const photoDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Take a photo of the current van view" }).click();
+  const download = await photoDownload;
+  expect(download.suggestedFilename()).toMatch(/^vansantai7-.*\.png$/);
 });

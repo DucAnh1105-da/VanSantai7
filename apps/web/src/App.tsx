@@ -8,7 +8,7 @@ type Person = { id: string; seatIndex?: number; name: string; color: string; ava
 type Message = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type GestureEvent = { gesture: "wave"; startedAt: number };
 type VideoPlayback = { action: "play" | "pause"; currentTime: number; updatedAt: number };
-type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; messages: Message[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number };
+type RoomState = { code: string; capacity: number; count: number; participants: Person[]; musicControllerIds: string[]; cabinInteractions?: Record<string, boolean>; messages: Message[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number };
 type Ack = { ok: boolean; error?: string; room?: RoomState; participantIds?: string[] };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:3001` : window.location.origin);
 function getClientSessionId() {
@@ -109,6 +109,16 @@ export default function App() {
       setVideoPlayback(playback ?? { action: "pause", currentTime: 0, updatedAt: Date.now() });
     });
     socket.on("video:playback", (playback: VideoPlayback) => setVideoPlayback(playback));
+    socket.on("cabin:interaction", (event: { interactionId: string; active: boolean }) => {
+      const current = roomRef.current;
+      if (!current) return;
+      const nextRoom = {
+        ...current,
+        cabinInteractions: { ...(current.cabinInteractions ?? {}), [event.interactionId]: event.active },
+      };
+      roomRef.current = nextRoom;
+      setRoom(nextRoom);
+    });
     socket.on("avatar:gesture", (event: { participantId: string; gesture: "wave"; startedAt: number }) => {
       setGestures(current => ({ ...current, [event.participantId]: { gesture: event.gesture, startedAt: event.startedAt } }));
       const person = roomRef.current?.participants.find(item => item.id === event.participantId);
@@ -217,6 +227,12 @@ export default function App() {
       else setError("");
     });
   }
+  function updateCabinInteraction(interactionId: string, active: boolean) {
+    socket.emit("cabin:interaction", { interactionId, active }, (result: Ack) => {
+      if (!result.ok) setError(result.error ?? "Could not update that cabin object.");
+      else setError("");
+    });
+  }
   function waveHello() {
     socket.emit("avatar:gesture", { gesture: "wave" }, (result: Ack) => {
       if (!result.ok) setError(result.error ?? "Could not send the gesture.");
@@ -271,7 +287,7 @@ export default function App() {
       <footer>MADE FOR THE MOMENTS IN BETWEEN <span>✳</span></footer>
     </section> : <section className="room-layout">
       <div className="room-main"><div className="room-heading"><div><p className="eyebrow">YOUR SHARED JOURNEY · {room.code}</p><h1>You’re on the road.</h1><p className="room-subtitle">Look around, find your friends, and enjoy the ride.</p></div><div className="room-heading-actions">{!room.journeyStartedAt && isHost ? <button className="start-journey" onClick={startJourney}>Start journey <span>↗</span></button> : <span className="journey-status">{room.journeyStartedAt ? "Journey underway" : "Waiting for host"}</span>}<label className="seat-picker">Your seat<select value={String(myPerson?.seatIndex ?? 0)} onChange={event => changeSeat(event.target.value)}>{Array.from({ length: room.capacity }, (_value, seatIndex) => { const occupant = room.participants.find(person => person.seatIndex === seatIndex); return <option key={seatIndex} value={seatIndex} disabled={Boolean(occupant && occupant.id !== socket.id)}>{occupant && occupant.id !== socket.id ? `Seat ${seatIndex + 1} · ${occupant.name}` : occupant ? `Seat ${seatIndex + 1} · You` : `Seat ${seatIndex + 1} · Available`}</option>; })}</select></label><button className="wave-hello" onClick={waveHello}>Wave hello <span>✋</span></button><button className="leave" onClick={leaveRoom}>Leave journey ↗</button></div></div>
-        <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} currentParticipantId={socket.id ?? ""} journeyStartedAt={room.journeyStartedAt ?? null} gestures={gestures} />
+        <VanScene3D participants={room.participants} capacity={room.capacity} count={room.count} currentParticipantId={socket.id ?? ""} journeyStartedAt={room.journeyStartedAt ?? null} gestures={gestures} cabinInteractions={room.cabinInteractions ?? {}} onCabinInteraction={updateCabinInteraction} />
         {gestureNotice && <div className="gesture-notice" role="status">{gestureNotice}</div>}
 
         <details className="room-tools journey-tools"><summary className="journey-tools-toggle">Trip controls · music · invite</summary><div className="room-tools-content"><section className="tool-card"><div className="tool-title"><span>♫</span><div><b>Watch together</b><small>Share a YouTube video</small></div></div><form className="video-form" onSubmit={shareVideo}><input value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste a YouTube link" disabled={!canControlMusic}/><button className="secondary" disabled={!canControlMusic}>Share</button></form>{videoId && <><div className="video-frame"><iframe ref={videoFrameRef} src={`https://www.youtube-nocookie.com/embed/${videoId}?enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}&playsinline=1&controls=0&rel=0`} title="Shared YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; autoplay" allowFullScreen onLoad={() => applyVideoPlayback(videoPlayback)}/></div><div className="video-sync-controls"><button className="secondary" onClick={() => controlVideo("seek", -10)} disabled={!canControlMusic} aria-label="Seek backward 10 seconds">−10s</button><button className="secondary playback-toggle" onClick={() => controlVideo(videoPlayback.action === "play" ? "pause" : "play")} disabled={!canControlMusic}>{videoPlayback.action === "play" ? "Pause" : "Play"}</button><button className="secondary" onClick={() => controlVideo("seek", 10)} disabled={!canControlMusic} aria-label="Seek forward 10 seconds">+10s</button><small>Playback controls are shared with everyone in the van.</small></div></>}
