@@ -42,14 +42,42 @@ This roadmap groups the next experience work into seven connected pillars. The g
 - Shared cabin interactions: locker, curtain, and cup states are server-validated, broadcast to room members, and restored from room snapshots for late joiners.
 - Regression coverage: browser PNG download test and server integration test for synchronized cabin state.
 
+
+## Implemented in the current experience branch
+
+### Cabin ambience
+- Shared warm cabin light toggle, window tint/shade state, ventilation level, and radio mood preset.
+- The 3D scene applies light, glass, and window-bounce changes without rebuilding the scene.
+- The radio mood is currently a synchronized preset/state; actual generated or streamed radio audio is a separate follow-up.
+
+### Social presence
+- Add synchronized wave, laugh, nod, sleep, cheer, and high-five gestures.
+- Gesture events are allowlisted and rate-limited by the room server.
+- 3D passenger avatars animate the corresponding arm/head reactions.
+
+### Rest-stop activities
+- Host can open or close the shared lakeside rest stop at any point in the route.
+- Passengers can share campfire, stretch-break, and postcard moments.
+- Activities are broadcast to the room; the current rest-stop scene remains a scenic stop rather than free-roam walking.
+
+### Mini-games
+- Add a server-authoritative Road Trip Trivia round.
+- The host starts/advances questions; each passenger can answer once per question.
+- Correct answers increment server-side scores; clients cannot submit arbitrary score values.
+
+### Dynamic journey
+- Add shared automatic/manual weather modes (clear, rain, fog) and time-of-day modes (automatic, day, dusk, night).
+- Host-only route settings are validated before any state mutation and broadcast to all passengers.
+- Automatic mode retains route-driven day/night and rain transitions.
+
 ## Delivery sequence
 1. Photo Mode and regression coverage (initial capture flow implemented; camera presets/group framing remain).
-2. Server-authoritative cabin interaction synchronization (locker/curtain/cup state implemented; more object types remain).
-3. Cabin lighting/window/radio controls.
-4. Social gestures and reaction wheel.
-5. Rest-stop activity loop.
-6. One complete mini-game, then additional game modes.
-7. Dynamic weather/day-night and performance presets.
+2. Server-authoritative cabin interaction synchronization (locker/curtain/cup plus cabin ambience settings implemented; storage and radio audio remain).
+3. Finish cabin radio audio and richer object-specific controls.
+4. Add reaction wheel, emote cooldown UX, and more social animations.
+5. Expand the scenic rest stop into a navigable group activity area.
+6. Expand trivia into Bingo, I Spy, and song guessing.
+7. Add weather particle polish, environmental audio, and performance presets.
 
 ## Performance and privacy constraints
 - Keep the scene capped to a modest frame rate and device pixel ratio on integrated graphics.

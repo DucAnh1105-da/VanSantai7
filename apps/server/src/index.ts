@@ -42,7 +42,10 @@ type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: stri
 type Participant = { id: string; sessionId: string; seatIndex: number; name: string; color: string; avatar: AvatarAppearance; isOwner: boolean; connected: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type VideoPlayback = { action: "play" | "pause"; currentTime: number; updatedAt: number };
-type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; cabinInteractions: Record<string, boolean>; messages: ChatMessage[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number; createdAt: number; updatedAt: number };
+type CabinAmbience = { lights: boolean; windowShades: boolean; ventilation: "off" | "low" | "high"; radio: "off" | "ambient" | "lofi" };
+type JourneyEnvironment = { weather: "auto" | "clear" | "rain" | "fog"; timeOfDay: "auto" | "day" | "dusk" | "night" };
+type MiniGame = { kind: "road-trip-trivia"; questionIndex: number; question: string; options: string[]; scores: Record<string, number>; answeredBy: string[]; startedAt: number };
+type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; cabinInteractions: Record<string, boolean>; ambience: CabinAmbience; environment: JourneyEnvironment; restStopOpen: boolean; restStopOpenedAt: number | null; journeyPausedDurationMs: number; restStopActivity: { participantId: string; activity: "campfire" | "stretch" | "postcard"; createdAt: number } | null; miniGame: MiniGame | null; messages: ChatMessage[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
@@ -91,6 +94,9 @@ function roomSnapshot(room: Room) {
     participants: [...room.participants.values()].sort((a, b) => a.seatIndex - b.seatIndex).map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => ({ id, seatIndex, name, color, avatar, isOwner, connected })),
     musicControllerIds: [...room.musicControllerIds],
     cabinInteractions: room.cabinInteractions,
+    ambience: room.ambience, environment: room.environment, restStopOpen: room.restStopOpen,
+    restStopOpenedAt: room.restStopOpenedAt, journeyPausedDurationMs: room.journeyPausedDurationMs,
+    restStopActivity: room.restStopActivity, miniGame: room.miniGame,
     messages: room.messages.slice(-60), videoId: room.videoId, videoPlayback: room.videoPlayback, journeyStartedAt: room.journeyStartedAt,
   };
 }
@@ -193,6 +199,8 @@ io.on("connection", (socket) => {
     };
     const room: Room = {
       code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(), cabinInteractions: {},
+      ambience: { lights: true, windowShades: false, ventilation: "low", radio: "ambient" },
+      environment: { weather: "auto", timeOfDay: "auto" }, restStopOpen: false, restStopOpenedAt: null, journeyPausedDurationMs: 0, restStopActivity: null, miniGame: null,
       messages: [], createdAt: now, updatedAt: now,
     };
     rooms.set(code, room);
@@ -290,8 +298,9 @@ io.on("connection", (socket) => {
     const code = socketRoom.get(socket.id);
     const room = code ? rooms.get(code) : undefined;
     if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van before using gestures." });
-    if (payload.gesture !== "wave") return callback?.({ ok: false, error: "That gesture is not available." });
-    io.to(code!).emit("avatar:gesture", { participantId: socket.id, gesture: "wave", startedAt: Date.now() });
+    const allowedGestures = ["wave", "laugh", "nod", "sleep", "cheer", "highfive"] as const;
+    if (!allowedGestures.includes(payload.gesture as typeof allowedGestures[number])) return callback?.({ ok: false, error: "That gesture is not available." });
+    io.to(code!).emit("avatar:gesture", { participantId: socket.id, gesture: payload.gesture, startedAt: Date.now() });
     callback?.({ ok: true });
   });
 
@@ -302,7 +311,7 @@ io.on("connection", (socket) => {
     if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van before interacting with cabin objects." });
     const interactionId = String(payload.interactionId ?? "");
     // Only the known, generated cabin object families can be changed by clients.
-    if (!/^(?:locker|curtain|cup)-(?:-1|1)-(?:-?\d+(?:\.\d+)?)$/.test(interactionId) || typeof payload.active !== "boolean") {
+    if (!/^(?:locker|curtain|cup|light)-(?:-1|1)-(?:-?\d+(?:\.\d+)?)$/.test(interactionId) || typeof payload.active !== "boolean") {
       return callback?.({ ok: false, error: "That cabin interaction is not available." });
     }
     room.cabinInteractions[interactionId] = payload.active;
@@ -311,6 +320,105 @@ io.on("connection", (socket) => {
       participantId: socket.id, interactionId, active: payload.active, updatedAt: room.updatedAt,
     });
     callback?.({ ok: true });
+  });
+
+  socket.on("experience:update", (payload: { ambience?: Partial<CabinAmbience>; environment?: Partial<JourneyEnvironment>; restStopOpen?: boolean } = {}, callback?: (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void) => {
+    if (!allowEvent(socket, "experience:update", 12)) return callback?.({ ok: false, error: "Please wait before changing the shared experience." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van first." });
+    if ((payload.environment !== undefined || payload.restStopOpen !== undefined) && room.ownerId !== socket.id) return callback?.({ ok: false, error: "Only the host can change the route and rest-stop controls." });
+    if (payload.restStopOpen !== undefined && typeof payload.restStopOpen !== "boolean") return callback?.({ ok: false, error: "Invalid rest-stop state." });
+
+    const ambiencePatch = payload.ambience ?? {};
+    const { lights, windowShades, ventilation, radio } = ambiencePatch;
+    if (lights !== undefined && typeof lights !== "boolean") return callback?.({ ok: false, error: "Invalid cabin light setting." });
+    if (windowShades !== undefined && typeof windowShades !== "boolean") return callback?.({ ok: false, error: "Invalid window shade setting." });
+    if (ventilation !== undefined && !["off", "low", "high"].includes(ventilation)) return callback?.({ ok: false, error: "Invalid ventilation setting." });
+    if (radio !== undefined && !["off", "ambient", "lofi"].includes(radio)) return callback?.({ ok: false, error: "Invalid radio setting." });
+
+    const environmentPatch = payload.environment ?? {};
+    const { weather, timeOfDay } = environmentPatch;
+    if (weather !== undefined && !["auto", "clear", "rain", "fog"].includes(weather)) return callback?.({ ok: false, error: "Invalid weather setting." });
+    if (timeOfDay !== undefined && !["auto", "day", "dusk", "night"].includes(timeOfDay)) return callback?.({ ok: false, error: "Invalid time-of-day setting." });
+
+    if (payload.ambience) {
+      room.ambience = {
+        lights: lights ?? room.ambience.lights,
+        windowShades: windowShades ?? room.ambience.windowShades,
+        ventilation: ventilation ?? room.ambience.ventilation,
+        radio: radio ?? room.ambience.radio,
+      };
+    }
+    if (payload.environment) {
+      room.environment = {
+        weather: weather ?? room.environment.weather,
+        timeOfDay: timeOfDay ?? room.environment.timeOfDay,
+      };
+    }
+    if (payload.restStopOpen !== undefined && payload.restStopOpen !== room.restStopOpen) {
+      if (payload.restStopOpen) room.restStopOpenedAt = Date.now();
+      else if (room.restStopOpenedAt !== null) {
+        room.journeyPausedDurationMs += Date.now() - room.restStopOpenedAt;
+        room.restStopOpenedAt = null;
+      }
+      room.restStopOpen = payload.restStopOpen;
+    }
+    room.updatedAt = Date.now();
+    io.to(code!).emit("experience:state", {
+      ambience: room.ambience, environment: room.environment, restStopOpen: room.restStopOpen,
+      restStopOpenedAt: room.restStopOpenedAt, journeyPausedDurationMs: room.journeyPausedDurationMs,
+      restStopActivity: room.restStopActivity, updatedAt: room.updatedAt,
+    });
+    callback?.({ ok: true, room: roomSnapshot(room) });
+  });
+
+  socket.on("rest-stop:activity", (payload: { activity?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {
+    if (!allowEvent(socket, "rest-stop:activity", 3)) return callback?.({ ok: false, error: "Please wait before sharing another rest-stop activity." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    const participant = room?.participants.get(socket.id);
+    if (!room || !participant) return callback?.({ ok: false, error: "Join a van first." });
+    if (!room.restStopOpen) return callback?.({ ok: false, error: "The host has not opened the rest stop yet." });
+    if (!["campfire", "stretch", "postcard"].includes(String(payload.activity))) return callback?.({ ok: false, error: "Choose a valid rest-stop activity." });
+    room.restStopActivity = { participantId: socket.id, activity: payload.activity as "campfire" | "stretch" | "postcard", createdAt: Date.now() };
+    room.updatedAt = Date.now();
+    io.to(code!).emit("rest-stop:activity", { ...room.restStopActivity, participantName: participant.name });
+    callback?.({ ok: true });
+  });
+
+  const triviaQuestions = [
+    { question: "Which planet is known as the Red Planet?", options: ["Venus", "Mars", "Jupiter"], answer: 1 },
+    { question: "What is the largest ocean on Earth?", options: ["Atlantic", "Indian", "Pacific"], answer: 2 },
+    { question: "How many sides does a hexagon have?", options: ["Five", "Six", "Eight"], answer: 1 },
+    { question: "Which animal is the tallest in the world?", options: ["Elephant", "Giraffe", "Ostrich"], answer: 1 },
+  ];
+  socket.on("game:start", (_payload: object = {}, callback?: (result: { ok: boolean; error?: string; miniGame?: MiniGame }) => void) => {
+    if (!allowEvent(socket, "game:start", 2)) return callback?.({ ok: false, error: "Please wait before starting another game." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || room.ownerId !== socket.id) return callback?.({ ok: false, error: "Only the host can start a group game." });
+    const questionIndex = room.miniGame ? (room.miniGame.questionIndex + 1) % triviaQuestions.length : 0;
+    const question = triviaQuestions[questionIndex]!;
+    room.miniGame = { kind: "road-trip-trivia", questionIndex, question: question.question, options: question.options, scores: room.miniGame?.scores ?? {}, answeredBy: [], startedAt: Date.now() };
+    room.updatedAt = Date.now();
+    io.to(code!).emit("game:state", room.miniGame);
+    callback?.({ ok: true, miniGame: room.miniGame });
+  });
+  socket.on("game:answer", (payload: { choice?: number } = {}, callback?: (result: { ok: boolean; error?: string; correct?: boolean; miniGame?: MiniGame }) => void) => {
+    if (!allowEvent(socket, "game:answer", 4)) return callback?.({ ok: false, error: "Please wait before answering again." });
+    const code = socketRoom.get(socket.id);
+    const room = code ? rooms.get(code) : undefined;
+    if (!room || !room.participants.has(socket.id) || !room.miniGame) return callback?.({ ok: false, error: "There is no active trivia question." });
+    if (!Number.isInteger(payload.choice) || payload.choice! < 0 || payload.choice! > 2) return callback?.({ ok: false, error: "Choose one of the available answers." });
+    if (room.miniGame.answeredBy.includes(socket.id)) return callback?.({ ok: false, error: "You have already answered this question." });
+    const question = triviaQuestions[room.miniGame.questionIndex]!;
+    const correct = payload.choice === question.answer;
+    room.miniGame.answeredBy.push(socket.id);
+    if (correct) room.miniGame.scores[socket.id] = (room.miniGame.scores[socket.id] ?? 0) + 1;
+    room.updatedAt = Date.now();
+    io.to(code!).emit("game:answer-result", { participantId: socket.id, correct, answeredCount: room.miniGame.answeredBy.length, participantCount: room.participants.size, scores: room.miniGame.scores });
+    callback?.({ ok: true, correct, miniGame: room.miniGame });
   });
 
   socket.on("chat:send", (payload: { text?: string } = {}, callback?: (result: { ok: boolean; error?: string }) => void) => {

@@ -4,7 +4,10 @@ import "./VanScene3D.css";
 
 type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
 type Person = { id: string; seatIndex?: number; name: string; color: string; avatar?: AvatarAppearance; isOwner: boolean; connected?: boolean };
-type GestureEvent = { gesture: "wave"; startedAt: number };
+type GestureName = "wave" | "laugh" | "nod" | "sleep" | "cheer" | "highfive";
+type GestureEvent = { gesture: GestureName; startedAt: number };
+type CabinAmbience = { lights: boolean; windowShades: boolean; ventilation: "off" | "low" | "high"; radio: "off" | "ambient" | "lofi" };
+type JourneyEnvironment = { weather: "auto" | "clear" | "rain" | "fog"; timeOfDay: "auto" | "day" | "dusk" | "night" };
 type Props = {
   participants: Person[];
   capacity: number;
@@ -14,6 +17,11 @@ type Props = {
   gestures: Record<string, GestureEvent>;
   cabinInteractions: Record<string, boolean>;
   onCabinInteraction: (interactionId: string, active: boolean) => void;
+  ambience: CabinAmbience;
+  environment: JourneyEnvironment;
+  restStopOpen: boolean;
+  restStopOpenedAt: number | null;
+  journeyPausedDurationMs: number;
 };
 type Seat = { x: number; z: number; yaw: number; side: "left" | "right" | "front" };
 const BENCH_Z = [-1.65, 0, 1.65];
@@ -23,10 +31,11 @@ const SEATS: Seat[] = [
   { x: 1.12, z: -3.28, yaw: 0, side: "front" },
 ];
 
-export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures, cabinInteractions, onCabinInteraction }: Props) {
+export default function VanScene3D({ participants, capacity, count, currentParticipantId, journeyStartedAt, gestures, cabinInteractions, onCabinInteraction, ambience, environment, restStopOpen, restStopOpenedAt, journeyPausedDurationMs }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
+  const [photoReady, setPhotoReady] = useState(false);
   const [journeyPhase, setJourneyPhase] = useState("WAITING TO DEPART");
   const [interactionNotice, setInteractionNotice] = useState("");
   const interactionTimerRef = useRef<number | null>(null);
@@ -38,6 +47,16 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   journeyStartedAtRef.current = journeyStartedAt;
   const gesturesRef = useRef(gestures);
   gesturesRef.current = gestures;
+  const restStopOpenedAtRef = useRef(restStopOpenedAt);
+  restStopOpenedAtRef.current = restStopOpenedAt;
+  const journeyPausedDurationRef = useRef(journeyPausedDurationMs);
+  journeyPausedDurationRef.current = journeyPausedDurationMs;
+  const ambienceRef = useRef(ambience);
+  ambienceRef.current = ambience;
+  const environmentRef = useRef(environment);
+  environmentRef.current = environment;
+  const restStopOpenRef = useRef(restStopOpen);
+  restStopOpenRef.current = restStopOpen;
 
   useEffect(() => {
     if (!journeyStartedAt) {
@@ -45,7 +64,9 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       return;
     }
     const updatePhase = () => {
-      const elapsed = Math.max(0, (Date.now() - journeyStartedAt) / 1000);
+      const now = Date.now();
+      const pausedMs = journeyPausedDurationRef.current + (restStopOpenedAtRef.current === null ? 0 : now - restStopOpenedAtRef.current);
+      const elapsed = Math.max(0, (now - journeyStartedAt - pausedMs) / 1000);
       const routeTime = elapsed % 240;
       const nextPhase = routeTime < 80 ? "MOONLIT FOREST ROAD"
         : routeTime < 150 ? "MOUNTAIN PASS"
@@ -56,16 +77,18 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     updatePhase();
     const timer = window.setInterval(updatePhase, 1000);
     return () => window.clearInterval(timer);
-  }, [journeyStartedAt]);
+  }, [journeyStartedAt, restStopOpen]);
 
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
+    setPhotoReady(false);
 
     const scene = new THREE.Scene();
     // Keep environment state objects stable: this code runs inside the render loop.
     const baseSkyColor = new THREE.Color("#182722");
     const duskSkyColor = new THREE.Color("#263b43");
+    const daySkyColor = new THREE.Color("#9db8c2");
     const skyColor = baseSkyColor.clone();
     const environmentFog = new THREE.Fog("#182722", 24, 58);
     const forestWindowTint = new THREE.Color("#91b8a7");
@@ -157,7 +180,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     moon.shadow.camera.bottom = -5;
     moon.shadow.camera.updateProjectionMatrix();
     scene.add(moon);
-    const cabinGlow = new THREE.PointLight("#ffc98c", 24, 11);
+    const cabinGlow = new THREE.PointLight("#ffc98c", ambienceRef.current.lights ? 24 : 4, 11);
     cabinGlow.position.set(0, 2.55, 0.2);
     scene.add(cabinGlow);
     // Cool window bounce separates the warm cabin from the moonlit world outside.
@@ -252,6 +275,34 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     // Small lived-in details make the cabin feel shared rather than like an empty showroom.
     const interactionActions = new Map<string, (active: boolean) => string>();
     const interactionStates = new Map<string, boolean>();
+
+    // Individual low-power emissive reading lamps are right-click interactables.
+    const readingLampMaterial = new THREE.MeshStandardMaterial({
+      color: "#e8c58d", emissive: "#d99a58", emissiveIntensity: 0.85, roughness: 0.4,
+    });
+    for (const side of [-1, 1]) {
+      for (const z of [-1.65, 0, 1.65]) {
+        const id = `light-${side}-${z}`;
+        const lamp = new THREE.Group();
+        lamp.position.set(side * 2.32, 2.68, z);
+        lamp.userData.interactionId = id;
+        lamp.userData.interactionLabel = "Reading light";
+        cabin.add(lamp);
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.26), darkWood);
+        lamp.add(housing);
+        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), readingLampMaterial);
+        lens.position.y = -0.055;
+        lamp.add(lens);
+        interactionStates.set(id, false);
+        interactionActions.set(id, (active) => {
+          interactionStates.set(id, active);
+          lens.material = active
+            ? new THREE.MeshStandardMaterial({ color: "#fff0c9", emissive: "#ffca78", emissiveIntensity: 2.2 })
+            : readingLampMaterial;
+          return active ? "Reading light switched on." : "Reading light switched off.";
+        });
+      }
+    }
     const pillowMat = material("#879078");
     const pillowTrim = material("#c5a77e");
     for (const side of [-1, 1]) {
@@ -1077,6 +1128,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       }, "image/png");
     };
     captureRef.current = capturePhoto;
+    setPhotoReady(true);
     const onKeyDown = (event: KeyboardEvent) => {
       const step = 0.075;
       const yawLimit = mySeat.side === "front" ? 1.28 : 1.34;
@@ -1110,15 +1162,17 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const startedAt = journeyStartedAtRef.current;
       if (startedAt) {
         // All clients derive route phase and scenery offset from the same server timestamp.
-        const elapsed = Math.max(0, (Date.now() - startedAt) / 1000);
+        const now = Date.now();
+        const pausedMs = journeyPausedDurationRef.current + (restStopOpenedAtRef.current === null ? 0 : now - restStopOpenedAtRef.current);
+        const elapsed = Math.max(0, (now - startedAt - pausedMs) / 1000);
         const routeTime = elapsed % 240;
         const routeCycle = Math.floor(elapsed / 240);
         const forestTime = Math.max(0, Math.min(routeTime, 80));
         const mountainTime = Math.max(0, Math.min(routeTime - 80, 70));
         const riversideTime = Math.max(0, Math.min(routeTime - 175, 65));
         const totalDrivingTime = routeCycle * 215 + forestTime + mountainTime + riversideTime;
-        const driving = !(routeTime >= 150 && routeTime < 175);
-        restStop.visible = !driving;
+        const driving = !(routeTime >= 150 && routeTime < 175) && !restStopOpenRef.current;
+        restStop.visible = !driving || restStopOpenRef.current;
         mountainPass.visible = routeTime >= 80 && routeTime < 150;
         riverside.visible = routeTime >= 175;
         // The scenery moves in the opposite direction to the van. Different speeds create
@@ -1191,8 +1245,10 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         mountainPass.position.z = ((-totalDrivingTime * 1.35) % 48 + 48) % 48;
         riverside.position.z = ((-totalDrivingTime * 1.7) % 58 + 58) % 58;
         // Rain sweeps through the mountain pass and fades before the riverside opens up.
-        const rainStrength = routeTime >= 112 && routeTime < 154
+        const automaticRain = routeTime >= 112 && routeTime < 154
           ? Math.min(1, (routeTime - 112) / 8, (154 - routeTime) / 8) : 0;
+        const weather = environmentRef.current.weather;
+        const rainStrength = weather === "rain" ? 0.72 : weather === "fog" ? 0.08 : weather === "clear" ? 0 : automaticRain;
         rainMaterial.opacity = rainStrength * 0.58;
         // Rain particles are static outside the short weather event; avoid uploading the
         // particle buffer every frame when it is invisible.
@@ -1210,16 +1266,22 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           }
           positions.needsUpdate = true;
         }
-        const dusk = routeTime >= 175 ? 0.16 : routeTime >= 80 ? 0.06 : 0;
-        skyColor.copy(baseSkyColor).lerp(duskSkyColor, dusk);
-        environmentFog.near = rainStrength > 0.1 ? 17 : 24;
-        environmentFog.far = rainStrength > 0.1 ? 48 : 58;
+        const configuredTime = environmentRef.current.timeOfDay;
+        const timeOfDay = configuredTime === "auto" ? (routeTime >= 175 ? "dusk" : routeTime >= 80 ? "day" : "night") : configuredTime;
+        const dusk = timeOfDay === "day" ? 0 : timeOfDay === "dusk" ? 0.52 : 1;
+        skyColor.copy(daySkyColor).lerp(baseSkyColor, dusk).lerp(duskSkyColor, timeOfDay === "dusk" ? 0.35 : 0);
+        moon.intensity = timeOfDay === "day" ? 0.55 : timeOfDay === "dusk" ? 1.05 : 1.45;
+        environmentFog.near = weather === "fog" ? 8 : rainStrength > 0.1 ? 17 : 24;
+        environmentFog.far = weather === "fog" ? 28 : rainStrength > 0.1 ? 48 : 58;
+        cabinGlow.intensity = ambienceRef.current.lights ? 24 : 4;
+        glass.opacity = ambienceRef.current.windowShades ? 0.34 : 0.16;
+        windowBounces.forEach((bounce) => { bounce.intensity *= ambienceRef.current.ventilation === "high" ? 1.12 : ambienceRef.current.ventilation === "off" ? 0.82 : 1; });
         // Small suspension movement is tied to the shared journey clock (not local frame rate).
         camera.position.x = mySeat.x + (driving ? Math.sin(elapsed * 1.25) * 0.026 : 0);
         camera.position.y = 1.48 + (driving ? Math.sin(elapsed * 2.1) * 0.014 : 0);
         camera.position.z = mySeat.z + (driving ? Math.cos(elapsed * 1.05) * 0.022 : 0);
       } else {
-        restStop.visible = false;
+        restStop.visible = restStopOpenRef.current;
         mountainPass.visible = false;
         riverside.visible = false;
         rainMaterial.opacity = 0;
@@ -1237,7 +1299,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       });
       const now = Date.now();
       const activeJourneyStart = journeyStartedAtRef.current;
-      const avatarRouteTime = activeJourneyStart === null ? 0 : Math.max(0, (now - activeJourneyStart) / 1000) % 240;
+      const pausedMs = journeyPausedDurationRef.current + (restStopOpenedAtRef.current === null ? 0 : now - restStopOpenedAtRef.current);
+      const avatarRouteTime = activeJourneyStart === null ? 0 : Math.max(0, (now - activeJourneyStart - pausedMs) / 1000) % 240;
       const avatarRouteDriving = activeJourneyStart !== null && !(avatarRouteTime >= 150 && avatarRouteTime < 175);
       avatarGroups.forEach(({ id, group, wavingArm, headPivot, eyes, torso }, index) => {
         const idlePhase = time * 0.001 + index * 1.7;
@@ -1252,14 +1315,17 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         eyes.forEach(eye => { eye.scale.y = blinkScale; });
         const gesture = gesturesRef.current[id];
         const elapsed = gesture ? now - gesture.startedAt : Number.POSITIVE_INFINITY;
-        wavingArm.rotation.z = gesture?.gesture === "wave" && elapsed >= 0 && elapsed < 1900
-          ? Math.PI + Math.sin(elapsed * 0.018) * 0.28
-          : 0;
+        const activeGesture = elapsed >= 0 && elapsed < 2100 ? gesture?.gesture : undefined;
+        wavingArm.rotation.z = activeGesture === "wave" || activeGesture === "cheer" || activeGesture === "highfive"
+          ? Math.PI + Math.sin(elapsed * 0.018) * (activeGesture === "wave" ? 0.28 : 0.12)
+          : activeGesture === "laugh" ? -0.42 : activeGesture === "sleep" ? 0.22 : 0;
+        headPivot.rotation.x += activeGesture === "nod" ? Math.sin(elapsed * 0.025) * 0.28
+          : activeGesture === "laugh" ? Math.sin(elapsed * 0.02) * 0.12 : activeGesture === "sleep" ? 0.22 : 0;
       });
       const selfGesture = gesturesRef.current[currentParticipantId];
       const selfElapsed = selfGesture ? now - selfGesture.startedAt : Number.POSITIVE_INFINITY;
       if (selfWaveHand) {
-        const waving = selfGesture?.gesture === "wave" && selfElapsed >= 0 && selfElapsed < 1900;
+        const waving = ["wave", "cheer", "highfive"].includes(selfGesture?.gesture ?? "") && selfElapsed >= 0 && selfElapsed < 2100;
         selfWaveHand.position.y = waving ? 1.25 + Math.sin(selfElapsed * 0.018) * 0.1 : 0.7;
         selfWaveHand.position.z = waving ? -0.12 : 0.12;
       }
@@ -1279,6 +1345,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       interactionTimerRef.current = null;
       resetRef.current = null;
       captureRef.current = null;
+      setPhotoReady(false);
       interactionActionsRef.current.clear();
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
@@ -1327,7 +1394,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           type="button"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => captureRef.current?.()}
-          disabled={webglUnavailable}
+          disabled={webglUnavailable || !photoReady}
           aria-label="Take a photo of the current van view"
         >
           <span aria-hidden="true">▣</span> TAKE PHOTO

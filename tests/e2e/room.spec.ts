@@ -69,7 +69,7 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await host.getByRole("button", { name: "Send message" }).click();
     await expect(guest.getByText("Hello from the host")).toBeVisible();
     console.log("E2E: chat delivered");
-    await host.getByRole("button", { name: /Wave hello/ }).click();
+    await host.getByRole("button", { name: "Wave" }).click();
     await expect(guest.locator(".gesture-notice")).toHaveText("Host waved hello");
     console.log("E2E: passenger gesture synchronized");
 
@@ -91,6 +91,24 @@ test("host and guest share a journey, chat, music permissions and reconnect reco
     await expect(host.getByRole("button", { name: "Play", exact: true })).toBeVisible();
     await guest.getByRole("button", { name: "Seek forward 10 seconds" }).click();
     await expect(host.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+
+    await host.getByLabel("Cabin lights").selectOption("off");
+    await expect(guest.getByLabel("Cabin lights")).toHaveValue("off");
+    await host.getByLabel("Weather").selectOption("rain");
+    await host.getByLabel("Time of day").selectOption("dusk");
+    await host.getByRole("button", { name: "Open shared rest stop" }).click();
+    await expect(guest.getByText("At the lakeside stop")).toBeVisible();
+    await guest.getByRole("button", { name: /Postcard/ }).click();
+    await expect(host.locator(".experience-feedback")).toContainText("Guest shared a postcard");
+    console.log("E2E: cabin ambience and rest-stop activities synchronized");
+
+    await host.getByRole("button", { name: "Start trivia" }).click();
+    await expect(guest.locator(".trivia-question")).toContainText("Red Planet");
+    await guest.getByRole("button", { name: "Mars" }).click();
+    await expect(host.locator(".trivia-scores")).toContainText("Guest: 1");
+    await host.getByRole("button", { name: "Next question" }).click();
+    await expect(guest.locator(".trivia-question")).toContainText("largest ocean");
+    console.log("E2E: server-authoritative trivia round synchronized");
 
     await host.reload({ waitUntil: "domcontentloaded" });
     await expect(host.locator(".room-heading")).toBeVisible();

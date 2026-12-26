@@ -150,9 +150,10 @@
 
 .van3d-photo-button {
   position: absolute;
-  z-index: 4;
-  top: 54px;
+  z-index: 20;
+  top: auto;
   right: 18px;
+  bottom: 56px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -173,5 +174,5 @@
 .van3d-photo-button:hover:not(:disabled) { background: #52664f; }
 .van3d-photo-button:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 700px) {
-  .van3d-photo-button { top: 43px; right: 12px; padding: 8px 10px; font-size: 8px; }
+  .van3d-photo-button { top: auto; right: 12px; bottom: 52px; padding: 8px 10px; font-size: 8px; }
 }
