@@ -45,7 +45,7 @@ type VideoPlayback = { action: "play" | "pause"; currentTime: number; updatedAt:
 type CabinAmbience = { lights: boolean; windowShades: boolean; ventilation: "off" | "low" | "high"; radio: "off" | "ambient" | "lofi" };
 type JourneyEnvironment = { weather: "auto" | "clear" | "rain" | "fog"; timeOfDay: "auto" | "day" | "dusk" | "night" };
 type MiniGame = { kind: "road-trip-trivia"; questionIndex: number; question: string; options: string[]; scores: Record<string, number>; answeredBy: string[]; startedAt: number };
-type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; cabinInteractions: Record<string, boolean>; ambience: CabinAmbience; environment: JourneyEnvironment; restStopOpen: boolean; restStopActivity: { participantId: string; activity: "campfire" | "stretch" | "postcard"; createdAt: number } | null; miniGame: MiniGame | null; messages: ChatMessage[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number; createdAt: number; updatedAt: number };
+type Room = { code: string; ownerId: string; participants: Map<string, Participant>; musicControllerIds: Set<string>; cabinInteractions: Record<string, boolean>; ambience: CabinAmbience; environment: JourneyEnvironment; restStopOpen: boolean; restStopOpenedAt: number | null; journeyPausedDurationMs: number; restStopActivity: { participantId: string; activity: "campfire" | "stretch" | "postcard"; createdAt: number } | null; miniGame: MiniGame | null; messages: ChatMessage[]; videoId?: string; videoPlayback?: VideoPlayback; journeyStartedAt?: number; createdAt: number; updatedAt: number };
 type Ack = (result: { ok: boolean; error?: string; room?: ReturnType<typeof roomSnapshot> }) => void;
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
@@ -95,6 +95,7 @@ function roomSnapshot(room: Room) {
     musicControllerIds: [...room.musicControllerIds],
     cabinInteractions: room.cabinInteractions,
     ambience: room.ambience, environment: room.environment, restStopOpen: room.restStopOpen,
+    restStopOpenedAt: room.restStopOpenedAt, journeyPausedDurationMs: room.journeyPausedDurationMs,
     restStopActivity: room.restStopActivity, miniGame: room.miniGame,
     messages: room.messages.slice(-60), videoId: room.videoId, videoPlayback: room.videoPlayback, journeyStartedAt: room.journeyStartedAt,
   };
@@ -199,7 +200,7 @@ io.on("connection", (socket) => {
     const room: Room = {
       code, ownerId: socket.id, participants: new Map([[socket.id, participant]]), musicControllerIds: new Set(), cabinInteractions: {},
       ambience: { lights: true, windowShades: false, ventilation: "low", radio: "ambient" },
-      environment: { weather: "auto", timeOfDay: "auto" }, restStopOpen: false, restStopActivity: null, miniGame: null,
+      environment: { weather: "auto", timeOfDay: "auto" }, restStopOpen: false, restStopOpenedAt: null, journeyPausedDurationMs: 0, restStopActivity: null, miniGame: null,
       messages: [], createdAt: now, updatedAt: now,
     };
     rooms.set(code, room);
@@ -342,11 +343,19 @@ io.on("connection", (socket) => {
         if (timeOfDay !== undefined && !["auto", "day", "dusk", "night"].includes(timeOfDay)) return callback?.({ ok: false, error: "Invalid time-of-day setting." });
         room.environment = { ...room.environment, ...payload.environment };
       }
-      if (payload.restStopOpen !== undefined) room.restStopOpen = Boolean(payload.restStopOpen);
+      if (payload.restStopOpen !== undefined && Boolean(payload.restStopOpen) !== room.restStopOpen) {
+        if (payload.restStopOpen) room.restStopOpenedAt = Date.now();
+        else if (room.restStopOpenedAt !== null) {
+          room.journeyPausedDurationMs += Date.now() - room.restStopOpenedAt;
+          room.restStopOpenedAt = null;
+        }
+        room.restStopOpen = Boolean(payload.restStopOpen);
+      }
     }
     room.updatedAt = Date.now();
     io.to(code!).emit("experience:state", {
       ambience: room.ambience, environment: room.environment, restStopOpen: room.restStopOpen,
+      restStopOpenedAt: room.restStopOpenedAt, journeyPausedDurationMs: room.journeyPausedDurationMs,
       restStopActivity: room.restStopActivity, updatedAt: room.updatedAt,
     });
     callback?.({ ok: true, room: roomSnapshot(room) });
