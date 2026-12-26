@@ -24,6 +24,7 @@ type Props = {
   journeyPausedDurationMs: number;
 };
 type Seat = { x: number; z: number; yaw: number; side: "left" | "right" | "front" };
+type PhotoMemory = { id: string; dataUrl: string; createdAt: number };
 const BENCH_Z = [-1.65, 0, 1.65];
 const SEATS: Seat[] = [
   ...BENCH_Z.map((z) => ({ x: -2.02, z, yaw: -Math.PI / 2, side: "left" as const })),
@@ -36,6 +37,9 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
   const [photoReady, setPhotoReady] = useState(false);
+  const [memories, setMemories] = useState<PhotoMemory[]>([]);
+  const [memoriesOpen, setMemoriesOpen] = useState(false);
+  const photoDbRef = useRef<IDBDatabase | null>(null);
   const [journeyPhase, setJourneyPhase] = useState("WAITING TO DEPART");
   const [interactionNotice, setInteractionNotice] = useState("");
   const interactionTimerRef = useRef<number | null>(null);
@@ -58,6 +62,28 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   environmentRef.current = environment;
   const restStopOpenRef = useRef(restStopOpen);
   restStopOpenRef.current = restStopOpen;
+
+  useEffect(() => {
+    if (!("indexedDB" in window)) return;
+    const request = window.indexedDB.open("vansantai7-memories", 1);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains("photos")) database.createObjectStore("photos", { keyPath: "id" });
+    };
+    request.onsuccess = () => {
+      const database = request.result;
+      photoDbRef.current = database;
+      const read = database.transaction("photos", "readonly").objectStore("photos").getAll();
+      read.onsuccess = () => {
+        const saved = (read.result as PhotoMemory[]).sort((a, b) => b.createdAt - a.createdAt);
+        setMemories(saved.slice(0, 24));
+      };
+    };
+    return () => {
+      photoDbRef.current?.close();
+      photoDbRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!journeyStartedAt) {
@@ -1088,6 +1114,24 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         renderer.setRenderTarget(null);
         renderer.render(scene, camera);
         const dataUrl = renderer.domElement.toDataURL("image/png");
+        const memory: PhotoMemory = { id: crypto.randomUUID(), dataUrl, createdAt: Date.now() };
+        setMemories(current => [memory, ...current].slice(0, 24));
+        const database = photoDbRef.current;
+        if (database) {
+          const transaction = database.transaction("photos", "readwrite");
+          transaction.objectStore("photos").put(memory);
+          transaction.oncomplete = () => {
+            const read = database.transaction("photos", "readonly").objectStore("photos").getAll();
+            read.onsuccess = () => {
+              const all = (read.result as PhotoMemory[]).sort((a, b) => b.createdAt - a.createdAt);
+              const stale = all.slice(24);
+              if (stale.length) {
+                const cleanup = database.transaction("photos", "readwrite").objectStore("photos");
+                stale.forEach(photo => cleanup.delete(photo.id));
+              }
+            };
+          };
+        }
         const link = document.createElement("a");
         link.href = dataUrl;
         link.download = `vansantai7-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
@@ -1366,6 +1410,14 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           <span>{count}/{capacity} TRAVELERS</span>
         </div>
         <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK · RIGHT-CLICK OBJECTS"}</div>
+        <button className="van3d-memories-button" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => setMemoriesOpen(open => !open)} aria-expanded={memoriesOpen}>
+          ▤ MEMORIES <span>{memories.length}</span>
+        </button>
+        {memoriesOpen && <aside className="van3d-memories-panel" aria-label="Saved trip memories">
+          <div className="van3d-memories-heading"><strong>Trip memories</strong><button type="button" onClick={() => setMemoriesOpen(false)} aria-label="Close memories">×</button></div>
+          {memories.length ? <div className="van3d-memories-grid">{memories.map(photo => <a key={photo.id} href={photo.dataUrl} download={`vansantai7-memory-${new Date(photo.createdAt).toISOString().replace(/[:.]/g, "-")}.png`} title={new Date(photo.createdAt).toLocaleString()}><img src={photo.dataUrl} alt="Saved VanSantai7 trip memory"/><time>{new Date(photo.createdAt).toLocaleDateString()}</time></a>)}</div> : <p>No photos yet. Capture a moment to start your album.</p>}
+          <small>Saved privately in this browser · up to 24 photos</small>
+        </aside>}
         <button
           className="van3d-photo-button"
           type="button"
