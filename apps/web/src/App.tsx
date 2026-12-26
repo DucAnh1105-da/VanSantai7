@@ -173,11 +173,14 @@ export default function App() {
   }, [socket]);
 
   function changeAvatar<K extends keyof AvatarAppearance>(key: K, value: AvatarAppearance[K]) {
-    setAvatar(current => {
-      const next = { ...current, [key]: value };
-      localStorage.setItem("van-avatar", JSON.stringify(next));
-      return next;
-    });
+    const next = { ...avatar, [key]: value };
+    setAvatar(next);
+    localStorage.setItem("van-avatar", JSON.stringify(next));
+    if (roomRef.current) {
+      socket.emit("avatar:update", { avatar: next }, (result: Ack) => {
+        if (!result.ok) setError(result.error ?? "Could not update your avatar.");
+      });
+    }
   }
   function validName() {
     const clean = name.trim().slice(0, 24);
