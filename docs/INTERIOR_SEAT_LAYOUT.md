@@ -43,4 +43,4 @@ The raycaster only tests the registered cabin interactables; roadside scenery is
 
 ## Terrain separation
 
-Roadside ground is rendered as two scrolling side strips outside the vehicle footprint rather than one wide plane under the cabin. The riverside water is split into two bankside strips, and the mountain lookout is positioned beside the road. These boundaries prevent route scenery from intersecting the cabin floor and passenger space.
+Roadside ground is rendered as two scrolling side strips outside the vehicle footprint rather than one wide plane under the cabin. The road and lane markings sit below the cabin floor slab. The riverside water is split into two bankside strips, and the mountain lookout and footbridge are positioned beside the road. These boundaries prevent route scenery from intersecting the cabin floor and passenger space.
