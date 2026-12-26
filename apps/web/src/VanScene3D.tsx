@@ -1091,12 +1091,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       mouthOpen.position.set(0, -0.082, -0.207);
       mouthOpen.scale.set(0.85, 0.15, 0.35);
       headPivot.add(mouthOpen);
-      const ears = [-0.22, 0.22].map(x => {
+      for (const x of [-0.22, 0.22]) {
         const ear = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), skin);
         ear.position.set(x, 0, 0);
         headPivot.add(ear);
-        return ear;
-      });
+      }
       const legMat = material(person.color);
       for (const offset of [-0.15, 0.15]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.68), legMat);
