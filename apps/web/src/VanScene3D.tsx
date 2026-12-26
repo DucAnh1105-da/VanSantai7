@@ -7,7 +7,7 @@ type Person = { id: string; seatIndex?: number; name: string; color: string; ava
 type GestureName = "wave" | "laugh" | "nod" | "sleep" | "cheer" | "highfive";
 type GestureEvent = { gesture: GestureName; startedAt: number };
 type CabinAmbience = { lights: boolean; windowShades: boolean; ventilation: "off" | "low" | "high"; radio: "off" | "ambient" | "lofi" };
-type JourneyEnvironment = { weather: "clear" | "rain" | "fog"; timeOfDay: "day" | "dusk" | "night" };
+type JourneyEnvironment = { weather: "auto" | "clear" | "rain" | "fog"; timeOfDay: "auto" | "day" | "dusk" | "night" };
 type Props = {
   participants: Person[];
   capacity: number;
@@ -78,6 +78,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     // Keep environment state objects stable: this code runs inside the render loop.
     const baseSkyColor = new THREE.Color("#182722");
     const duskSkyColor = new THREE.Color("#263b43");
+    const daySkyColor = new THREE.Color("#9db8c2");
     const skyColor = baseSkyColor.clone();
     const environmentFog = new THREE.Fog("#182722", 24, 58);
     const forestWindowTint = new THREE.Color("#91b8a7");
@@ -1224,9 +1225,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           }
           positions.needsUpdate = true;
         }
-        const timeOfDay = environmentRef.current.timeOfDay;
+        const configuredTime = environmentRef.current.timeOfDay;
+        const timeOfDay = configuredTime === "auto" ? (routeTime >= 175 ? "dusk" : routeTime >= 80 ? "day" : "night") : configuredTime;
         const dusk = timeOfDay === "day" ? 0 : timeOfDay === "dusk" ? 0.52 : 1;
-        skyColor.copy(new THREE.Color("#9db8c2")).lerp(baseSkyColor, dusk).lerp(duskSkyColor, timeOfDay === "dusk" ? 0.35 : 0);
+        skyColor.copy(daySkyColor).lerp(baseSkyColor, dusk).lerp(duskSkyColor, timeOfDay === "dusk" ? 0.35 : 0);
+        moon.intensity = timeOfDay === "day" ? 0.55 : timeOfDay === "dusk" ? 1.05 : 1.45;
         environmentFog.near = weather === "fog" ? 8 : rainStrength > 0.1 ? 17 : 24;
         environmentFog.far = weather === "fog" ? 28 : rainStrength > 0.1 ? 48 : 58;
         cabinGlow.intensity = ambienceRef.current.lights ? 24 : 4;
