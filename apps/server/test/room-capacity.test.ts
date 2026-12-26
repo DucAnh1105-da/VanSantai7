@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { io, type Socket } from "socket.io-client";
 import { after, before, test } from "node:test";
 
-type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; participants: Array<{ id: string; seatIndex?: number; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string } }> } };
+type Ack = { ok: boolean; error?: string; room?: { code: string; count: number; capacity: number; journeyStartedAt?: number; cabinInteractions?: Record<string, boolean>; participants: Array<{ id: string; seatIndex?: number; name: string; isOwner: boolean; connected?: boolean; avatar?: { skinTone: string; hairColor: string; outfitColor: string; hairStyle: string } }> } };
 const sockets: Socket[] = [];
 let serverProcess: ChildProcess;
 let baseUrl = "";
@@ -212,6 +212,35 @@ test("a passenger wave gesture is broadcast with the sender identity", async () 
   const event = await hostNotice;
   assert.equal(event.participantId, guest.id);
   assert.equal(event.gesture, "wave");
+});
+
+test("cabin object interactions are validated, synchronized, and restored for late joiners", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Cabin host" });
+  assert.equal(created.ok, true);
+  const code = created.room!.code;
+  const joined = await ack(guest, "room:join", { code, name: "Cabin guest" });
+  assert.equal(joined.ok, true);
+  assert.deepEqual(joined.room?.cabinInteractions, {});
+
+  const hostEvent = new Promise<{ participantId: string; interactionId: string; active: boolean }>(resolve => host.once("cabin:interaction", resolve));
+  const changed = await ack(guest, "cabin:interaction", { interactionId: "locker-1-2.62", active: true });
+  assert.equal(changed.ok, true);
+  const event = await hostEvent;
+  assert.equal(event.participantId, guest.id);
+  assert.equal(event.interactionId, "locker-1-2.62");
+  assert.equal(event.active, true);
+
+  const lateJoiner = await connectClient();
+  const lateState = await ack(lateJoiner, "room:join", { code, name: "Late passenger" });
+  assert.equal(lateState.ok, true);
+  assert.equal(lateState.room?.cabinInteractions?.["locker-1-2.62"], true);
+
+  const invalid = await ack(guest, "cabin:interaction", { interactionId: "server-admin-toggle", active: true });
+  assert.equal(invalid.ok, false);
+  const invalidValue = await ack(guest, "cabin:interaction", { interactionId: "cup-1-0.95", active: "yes" } as unknown as object);
+  assert.equal(invalidValue.ok, false);
 });
 
 test("chat rate limit rejects bursts without dropping room membership", async () => {
