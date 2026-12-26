@@ -232,6 +232,13 @@ test("cabin object interactions are validated, synchronized, and restored for la
   assert.equal(event.interactionId, "locker-1-2.62");
   assert.equal(event.active, true);
 
+  const lightEvent = new Promise<{ interactionId: string; active: boolean }>(resolve => host.once("cabin:interaction", resolve));
+  const lightChanged = await ack(guest, "cabin:interaction", { interactionId: "light--1--1.65", active: true });
+  assert.equal(lightChanged.ok, true);
+  const lightState = await lightEvent;
+  assert.equal(lightState.interactionId, "light--1--1.65");
+  assert.equal(lightState.active, true);
+
   const lateJoiner = await connectClient();
   const lateState = await ack(lateJoiner, "room:join", { code, name: "Late passenger" });
   assert.equal(lateState.ok, true);
