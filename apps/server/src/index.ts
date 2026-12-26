@@ -38,7 +38,7 @@ const io = new Server(httpServer, {
   maxHttpBufferSize: 1e6,
 });
 
-type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long" };
+type AvatarAppearance = { skinTone: string; hairColor: string; outfitColor: string; hairStyle: "short" | "curly" | "long"; accessory: "none" | "glasses" | "cap" | "headphones" };
 type Participant = { id: string; sessionId: string; seatIndex: number; name: string; color: string; avatar: AvatarAppearance; isOwner: boolean; connected: boolean; joinedAt: number };
 type ChatMessage = { id: string; participantId: string; name: string; text: string; sentAt: number };
 type VideoPlayback = { action: "play" | "pause"; currentTime: number; updatedAt: number };
@@ -54,7 +54,8 @@ const avatarSkinTones = ["#f2c9a5", "#d8b99a", "#b9815d", "#754c38"];
 const avatarHairColors = ["#30251f", "#6b4936", "#b98b4b", "#202d37"];
 const avatarOutfitColors = ["#536b57", "#ad775e", "#5c7180", "#b49a70", "#7d6a9f", "#d17c65"];
 const avatarHairStyles = ["short", "curly", "long"] as const;
-const defaultAvatar: AvatarAppearance = { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: "#536b57", hairStyle: "short" };
+const avatarAccessories = ["none", "glasses", "cap", "headphones"] as const;
+const defaultAvatar: AvatarAppearance = { skinTone: "#d8b99a", hairColor: "#40342e", outfitColor: "#536b57", hairStyle: "short", accessory: "none" };
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const disconnectTimerKey = (code: string, sessionId: string) => `${code}:${sessionId}`;
@@ -86,6 +87,7 @@ function cleanAvatar(value: unknown): AvatarAppearance {
     hairColor: pick(candidate.hairColor, avatarHairColors, defaultAvatar.hairColor),
     outfitColor: pick(candidate.outfitColor, avatarOutfitColors, defaultAvatar.outfitColor),
     hairStyle: pick(candidate.hairStyle, avatarHairStyles, defaultAvatar.hairStyle) as AvatarAppearance["hairStyle"],
+    accessory: pick(candidate.accessory, avatarAccessories, defaultAvatar.accessory) as AvatarAppearance["accessory"],
   };
 }
 function roomSnapshot(room: Room) {

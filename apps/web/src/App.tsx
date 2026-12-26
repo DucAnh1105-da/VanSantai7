@@ -25,7 +25,7 @@ function getClientSessionId() {
   localStorage.setItem(key, value);
   return value;
 }
-const DEFAULT_AVATAR: AvatarAppearance = { skinTone: "#d8b99a", hairColor: "#30251f", outfitColor: "#536b57", hairStyle: "short" };
+const DEFAULT_AVATAR: AvatarAppearance = { skinTone: "#d8b99a", hairColor: "#30251f", outfitColor: "#536b57", hairStyle: "short", accessory: "none" };
 const SKIN_OPTIONS = [
   { value: "#f2c9a5", label: "Light" }, { value: "#d8b99a", label: "Warm" },
   { value: "#b9815d", label: "Tan" }, { value: "#754c38", label: "Deep" },
@@ -47,6 +47,7 @@ function loadSavedAvatar(): AvatarAppearance {
       hairColor: HAIR_OPTIONS.some(option => option.value === value.hairColor) ? value.hairColor! : DEFAULT_AVATAR.hairColor,
       outfitColor: OUTFIT_OPTIONS.some(option => option.value === value.outfitColor) ? value.outfitColor! : DEFAULT_AVATAR.outfitColor,
       hairStyle: value.hairStyle === "curly" || value.hairStyle === "long" ? value.hairStyle : "short",
+      accessory: value.accessory === "glasses" || value.accessory === "cap" || value.accessory === "headphones" ? value.accessory : "none",
     };
   } catch {
     return DEFAULT_AVATAR;
@@ -350,6 +351,7 @@ export default function App() {
             <label>Hair color<select value={avatar.hairColor} onChange={e => changeAvatar("hairColor", e.target.value)}>{HAIR_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
             <label>Hair style<select value={avatar.hairStyle} onChange={e => changeAvatar("hairStyle", e.target.value as AvatarAppearance["hairStyle"])}><option value="short">Short</option><option value="curly">Curly</option><option value="long">Long</option></select></label>
             <label>Outfit<select value={avatar.outfitColor} onChange={e => changeAvatar("outfitColor", e.target.value)}>{OUTFIT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+            <label>Accessory<select aria-label="Avatar accessory" value={avatar.accessory} onChange={e => changeAvatar("accessory", e.target.value as AvatarAppearance["accessory"])}><option value="none">None</option><option value="glasses">Glasses</option><option value="cap">Cap</option><option value="headphones">Headphones</option></select></label>
           </div>
         </div>
         <button className="primary" onClick={createRoom} disabled={!connected}>Create a private van <span>↗</span></button>
