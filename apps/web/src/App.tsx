@@ -124,6 +124,12 @@ export default function App() {
       setRoom(next);
     });
     socket.on("rest-stop:activity", (event: { participantId: string; activity: "campfire" | "stretch" | "postcard"; participantName: string }) => {
+      const current = roomRef.current;
+      if (current) {
+        const next = { ...current, restStopActivity: { participantId: event.participantId, activity: event.activity, createdAt: Date.now() } };
+        roomRef.current = next;
+        setRoom(next);
+      }
       setExperienceNotice(`${event.participantName} shared a ${event.activity === "campfire" ? "campfire moment" : event.activity === "stretch" ? "stretch break" : "postcard"}.`);
     });
     socket.on("game:state", (miniGame: MiniGame) => {
@@ -158,7 +164,8 @@ export default function App() {
     socket.on("avatar:gesture", (event: { participantId: string; gesture: GestureName; startedAt: number }) => {
       setGestures(current => ({ ...current, [event.participantId]: { gesture: event.gesture, startedAt: event.startedAt } }));
       const person = roomRef.current?.participants.find(item => item.id === event.participantId);
-      setGestureNotice(`${person?.name ?? "A passenger"} waved hello`);
+      const gestureLabels: Record<GestureName, string> = { wave: "waved hello", laugh: "shared a laugh", nod: "nodded", sleep: "is taking a nap", cheer: "is cheering", highfive: "sent a high-five" };
+      setGestureNotice(`${person?.name ?? "A passenger"} ${gestureLabels[event.gesture]}`);
     });
     socket.connect();
     return () => { socket.removeAllListeners(); socket.disconnect(); };
