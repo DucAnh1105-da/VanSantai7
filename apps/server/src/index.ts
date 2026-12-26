@@ -327,30 +327,42 @@ io.on("connection", (socket) => {
     const code = socketRoom.get(socket.id);
     const room = code ? rooms.get(code) : undefined;
     if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van first." });
-    if ((payload.environment || payload.restStopOpen !== undefined) && room.ownerId !== socket.id) return callback?.({ ok: false, error: "Only the host can change the route and rest-stop controls." });
+    if ((payload.environment !== undefined || payload.restStopOpen !== undefined) && room.ownerId !== socket.id) return callback?.({ ok: false, error: "Only the host can change the route and rest-stop controls." });
+    if (payload.restStopOpen !== undefined && typeof payload.restStopOpen !== "boolean") return callback?.({ ok: false, error: "Invalid rest-stop state." });
+
+    const ambiencePatch = payload.ambience ?? {};
+    const { lights, windowShades, ventilation, radio } = ambiencePatch;
+    if (lights !== undefined && typeof lights !== "boolean") return callback?.({ ok: false, error: "Invalid cabin light setting." });
+    if (windowShades !== undefined && typeof windowShades !== "boolean") return callback?.({ ok: false, error: "Invalid window shade setting." });
+    if (ventilation !== undefined && !["off", "low", "high"].includes(ventilation)) return callback?.({ ok: false, error: "Invalid ventilation setting." });
+    if (radio !== undefined && !["off", "ambient", "lofi"].includes(radio)) return callback?.({ ok: false, error: "Invalid radio setting." });
+
+    const environmentPatch = payload.environment ?? {};
+    const { weather, timeOfDay } = environmentPatch;
+    if (weather !== undefined && !["auto", "clear", "rain", "fog"].includes(weather)) return callback?.({ ok: false, error: "Invalid weather setting." });
+    if (timeOfDay !== undefined && !["auto", "day", "dusk", "night"].includes(timeOfDay)) return callback?.({ ok: false, error: "Invalid time-of-day setting." });
+
     if (payload.ambience) {
-      const { lights, windowShades, ventilation, radio } = payload.ambience;
-      if (lights !== undefined && typeof lights !== "boolean") return callback?.({ ok: false, error: "Invalid cabin light setting." });
-      if (windowShades !== undefined && typeof windowShades !== "boolean") return callback?.({ ok: false, error: "Invalid window shade setting." });
-      if (ventilation !== undefined && !["off", "low", "high"].includes(ventilation)) return callback?.({ ok: false, error: "Invalid ventilation setting." });
-      if (radio !== undefined && !["off", "ambient", "lofi"].includes(radio)) return callback?.({ ok: false, error: "Invalid radio setting." });
-      room.ambience = { ...room.ambience, ...payload.ambience };
+      room.ambience = {
+        lights: lights ?? room.ambience.lights,
+        windowShades: windowShades ?? room.ambience.windowShades,
+        ventilation: ventilation ?? room.ambience.ventilation,
+        radio: radio ?? room.ambience.radio,
+      };
     }
-    if (payload.environment || payload.restStopOpen !== undefined) {
-      if (payload.environment) {
-        const { weather, timeOfDay } = payload.environment;
-        if (weather !== undefined && !["auto", "clear", "rain", "fog"].includes(weather)) return callback?.({ ok: false, error: "Invalid weather setting." });
-        if (timeOfDay !== undefined && !["auto", "day", "dusk", "night"].includes(timeOfDay)) return callback?.({ ok: false, error: "Invalid time-of-day setting." });
-        room.environment = { ...room.environment, ...payload.environment };
+    if (payload.environment) {
+      room.environment = {
+        weather: weather ?? room.environment.weather,
+        timeOfDay: timeOfDay ?? room.environment.timeOfDay,
+      };
+    }
+    if (payload.restStopOpen !== undefined && payload.restStopOpen !== room.restStopOpen) {
+      if (payload.restStopOpen) room.restStopOpenedAt = Date.now();
+      else if (room.restStopOpenedAt !== null) {
+        room.journeyPausedDurationMs += Date.now() - room.restStopOpenedAt;
+        room.restStopOpenedAt = null;
       }
-      if (payload.restStopOpen !== undefined && Boolean(payload.restStopOpen) !== room.restStopOpen) {
-        if (payload.restStopOpen) room.restStopOpenedAt = Date.now();
-        else if (room.restStopOpenedAt !== null) {
-          room.journeyPausedDurationMs += Date.now() - room.restStopOpenedAt;
-          room.restStopOpenedAt = null;
-        }
-        room.restStopOpen = Boolean(payload.restStopOpen);
-      }
+      room.restStopOpen = payload.restStopOpen;
     }
     room.updatedAt = Date.now();
     io.to(code!).emit("experience:state", {
