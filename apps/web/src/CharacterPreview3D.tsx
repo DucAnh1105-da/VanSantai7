@@ -62,6 +62,30 @@ export default function CharacterPreview3D({ appearance }: Props) {
 
     add(new THREE.CapsuleGeometry(0.28, 0.62, 4, 10), outfit, [0, 1.03, 0]);
     add(new THREE.SphereGeometry(0.235, 24, 18), skin, [0, 1.82, 0]);
+    // Facial features: layered eyes, brows, nose, cheeks and a soft smile.
+    const eyeWhite = new THREE.MeshStandardMaterial({ color: "#fff7e9", roughness: 0.45 });
+    const iris = new THREE.MeshStandardMaterial({ color: "#594238", roughness: 0.35 });
+    const dark = new THREE.MeshStandardMaterial({ color: "#292321", roughness: 0.4 });
+    const blush = new THREE.MeshStandardMaterial({ color: "#d98779", transparent: true, opacity: 0.3, roughness: 1 });
+    const brow = new THREE.MeshStandardMaterial({ color: appearance.hairColor, roughness: 0.9 });
+    for (const x of [-0.078, 0.078]) {
+      add(new THREE.SphereGeometry(0.031, 12, 8), eyeWhite, [x, 1.85, -0.213]);
+      add(new THREE.SphereGeometry(0.016, 10, 8), iris, [x, 1.85, -0.239]);
+      add(new THREE.SphereGeometry(0.008, 8, 6), dark, [x, 1.85, -0.251]);
+      const eyebrow = add(new THREE.CapsuleGeometry(0.009, 0.052, 2, 6), brow, [x, 1.91, -0.213]);
+      eyebrow.rotation.z = x < 0 ? -0.12 : 0.12;
+      add(new THREE.SphereGeometry(0.034, 10, 8), blush, [x * 1.75, 1.775, -0.18]);
+    }
+    add(new THREE.SphereGeometry(0.025, 10, 8), skin, [0, 1.805, -0.226]);
+    const smileCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(-0.052, 1.765, -0.214),
+      new THREE.Vector3(0, 1.735, -0.235),
+      new THREE.Vector3(0.052, 1.765, -0.214),
+    );
+    add(new THREE.TubeGeometry(smileCurve, 10, 0.006, 5, false), dark, [0, 0, 0]);
+    // Ears and neck make the head connect more naturally to the body.
+    for (const x of [-0.225, 0.225]) add(new THREE.SphereGeometry(0.045, 10, 8), skin, [x, 1.81, 0]);
+    add(new THREE.CylinderGeometry(0.075, 0.085, 0.13, 10), skin, [0, 1.56, 0]);
     add(new THREE.BoxGeometry(0.17, 0.62, 0.2), outfit, [-0.15, 0.34, 0]);
     add(new THREE.BoxGeometry(0.17, 0.62, 0.2), outfit, [0.15, 0.34, 0]);
     add(new THREE.BoxGeometry(0.2, 0.12, 0.28), shoes, [-0.15, 0.04, -0.04]);

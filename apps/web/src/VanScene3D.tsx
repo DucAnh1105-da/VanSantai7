@@ -960,7 +960,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       sprite.scale.set(1.0, 0.25, 1);
       return sprite;
     };
-    const avatarGroups: Array<{ id: string; group: THREE.Group; wavingArm: THREE.Group; headPivot: THREE.Group; eyes: THREE.Mesh[]; torso: THREE.Mesh }> = [];
+    const avatarGroups: Array<{ id: string; group: THREE.Group; wavingArm: THREE.Group; headPivot: THREE.Group; eyes: THREE.Mesh[]; brows: THREE.Mesh[]; mouth: THREE.Mesh; mouthOpen: THREE.Mesh; torso: THREE.Mesh }> = [];
     participants.forEach((person, index) => {
       const seat = SEATS[person.seatIndex ?? index];
       if (!seat || person.id === currentParticipantId) return;
@@ -980,6 +980,18 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.48, 4, 8), outfit);
       torso.position.set(0, 1.18, 0);
       avatar.add(torso);
+      // Small garment details keep the low-poly style readable at cabin distance.
+      const trim = material("#e6d4b8", 0.88);
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.42, 0.012), trim);
+      seam.position.set(0, 1.18, -0.235);
+      avatar.add(seam);
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.12, 0.018), outfit);
+      pocket.position.set(0.12, 1.25, -0.235);
+      avatar.add(pocket);
+      const collar = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.12, 4), trim);
+      collar.rotation.x = Math.PI;
+      collar.position.set(0, 1.48, -0.16);
+      avatar.add(collar);
       const wavingArm = new THREE.Group();
       wavingArm.position.set(0.29, 1.42, 0);
       const wavingSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 3, 8), outfit);
@@ -1038,14 +1050,53 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           headPivot.add(ear);
         }
       }
-      const eyeMat = material("#332c28", 0.5);
+      const eyeWhite = material("#fff7e9", 0.45);
+      const irisMat = material("#594238", 0.35);
+      const eyeMat = material("#292321", 0.4);
+      const browMat = material(appearance.hairColor, 0.9);
+      const cheekMat = new THREE.MeshStandardMaterial({ color: "#d98779", transparent: true, opacity: 0.3, roughness: 1 });
       const eyes: THREE.Mesh[] = [];
+      const brows: THREE.Mesh[] = [];
       for (const offset of [-0.07, 0.07]) {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), eyeMat);
-        eye.position.set(offset, 0.02, -0.205);
-        headPivot.add(eye);
-        eyes.push(eye);
+        const white = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), eyeWhite);
+        white.position.set(offset, 0.02, -0.202);
+        headPivot.add(white);
+        const iris = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), irisMat);
+        iris.position.set(offset, 0.02, -0.225);
+        headPivot.add(iris);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.007, 6, 5), eyeMat);
+        pupil.position.set(offset, 0.02, -0.237);
+        headPivot.add(pupil);
+        eyes.push(white);
+        const eyebrow = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.045, 2, 5), browMat);
+        eyebrow.position.set(offset, 0.078, -0.204);
+        eyebrow.rotation.z = offset < 0 ? -0.12 : 0.12;
+        headPivot.add(eyebrow);
+        brows.push(eyebrow);
+        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), cheekMat);
+        cheek.position.set(offset * 1.8, -0.045, -0.184);
+        headPivot.add(cheek);
       }
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 6), skin);
+      nose.position.set(0, -0.015, -0.214);
+      headPivot.add(nose);
+      const smileCurve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(-0.047, -0.07, -0.203),
+        new THREE.Vector3(0, -0.095, -0.222),
+        new THREE.Vector3(0.047, -0.07, -0.203),
+      );
+      const mouth = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 8, 0.005, 5, false), eyeMat);
+      headPivot.add(mouth);
+      const mouthOpen = new THREE.Mesh(new THREE.SphereGeometry(0.027, 8, 6), eyeMat);
+      mouthOpen.position.set(0, -0.082, -0.207);
+      mouthOpen.scale.set(0.85, 0.15, 0.35);
+      headPivot.add(mouthOpen);
+      const ears = [-0.22, 0.22].map(x => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), skin);
+        ear.position.set(x, 0, 0);
+        headPivot.add(ear);
+        return ear;
+      });
       const legMat = material(person.color);
       for (const offset of [-0.15, 0.15]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.68), legMat);
@@ -1057,7 +1108,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         tag.position.set(0, 2.28, 0);
         avatar.add(tag);
       }
-      avatarGroups.push({ id: person.id, group: avatar, wavingArm, headPivot, eyes, torso });
+      avatarGroups.push({ id: person.id, group: avatar, wavingArm, headPivot, eyes, brows, mouth, mouthOpen, torso });
       scene.add(avatar);
     });
 
@@ -1363,7 +1414,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       const pausedMs = journeyPausedDurationRef.current + (restStopOpenedAtRef.current === null ? 0 : now - restStopOpenedAtRef.current);
       const avatarRouteTime = activeJourneyStart === null ? 0 : Math.max(0, (now - activeJourneyStart - pausedMs) / 1000) % 240;
       const avatarRouteDriving = activeJourneyStart !== null && !(avatarRouteTime >= 150 && avatarRouteTime < 175);
-      avatarGroups.forEach(({ id, group, wavingArm, headPivot, eyes, torso }, index) => {
+      avatarGroups.forEach(({ id, group, wavingArm, headPivot, eyes, brows, mouth, mouthOpen, torso }, index) => {
         const idlePhase = time * 0.001 + index * 1.7;
         group.position.y = Math.sin(idlePhase * 1.2) * 0.012;
         const routeDriving = avatarRouteDriving;
@@ -1377,6 +1428,13 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         const gesture = gesturesRef.current[id];
         const elapsed = gesture ? now - gesture.startedAt : Number.POSITIVE_INFINITY;
         const activeGesture = elapsed >= 0 && elapsed < 2100 ? gesture?.gesture : undefined;
+        const smiling = activeGesture === "laugh" || activeGesture === "cheer" || activeGesture === "highfive";
+        mouth.visible = !smiling;
+        mouthOpen.visible = smiling;
+        mouthOpen.scale.y = activeGesture === "cheer" ? 0.95 : 0.62;
+        brows.forEach((brow, browIndex) => {
+          brow.rotation.z = (browIndex === 0 ? -1 : 1) * (activeGesture === "nod" ? 0.28 : activeGesture === "laugh" ? -0.08 : 0.12);
+        });
         wavingArm.rotation.z = activeGesture === "wave" || activeGesture === "cheer" || activeGesture === "highfive"
           ? Math.PI + Math.sin(elapsed * 0.018) * (activeGesture === "wave" ? 0.28 : 0.12)
           : activeGesture === "laugh" ? -0.42 : activeGesture === "sleep" ? 0.22 : 0;
