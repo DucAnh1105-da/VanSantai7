@@ -311,7 +311,7 @@ io.on("connection", (socket) => {
     if (!room || !room.participants.has(socket.id)) return callback?.({ ok: false, error: "Join a van before interacting with cabin objects." });
     const interactionId = String(payload.interactionId ?? "");
     // Only the known, generated cabin object families can be changed by clients.
-    if (!/^(?:locker|curtain|cup)-(?:-1|1)-(?:-?\d+(?:\.\d+)?)$/.test(interactionId) || typeof payload.active !== "boolean") {
+    if (!/^(?:locker|curtain|cup|light)-(?:-1|1)-(?:-?\d+(?:\.\d+)?)$/.test(interactionId) || typeof payload.active !== "boolean") {
       return callback?.({ ok: false, error: "That cabin interaction is not available." });
     }
     room.cabinInteractions[interactionId] = payload.active;
