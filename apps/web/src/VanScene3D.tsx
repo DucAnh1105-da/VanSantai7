@@ -24,6 +24,7 @@ type Props = {
   journeyPausedDurationMs: number;
 };
 type Seat = { x: number; z: number; yaw: number; side: "left" | "right" | "front" };
+type PhotoMemory = { id: string; dataUrl: string; createdAt: number };
 const BENCH_Z = [-1.65, 0, 1.65];
 const SEATS: Seat[] = [
   ...BENCH_Z.map((z) => ({ x: -2.02, z, yaw: -Math.PI / 2, side: "left" as const })),
@@ -36,12 +37,16 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [looking, setLooking] = useState(false);
   const [photoReady, setPhotoReady] = useState(false);
+  const [memories, setMemories] = useState<PhotoMemory[]>([]);
+  const [memoriesOpen, setMemoriesOpen] = useState(false);
+  const photoDbRef = useRef<IDBDatabase | null>(null);
   const [journeyPhase, setJourneyPhase] = useState("WAITING TO DEPART");
   const [interactionNotice, setInteractionNotice] = useState("");
   const interactionTimerRef = useRef<number | null>(null);
   const participantKey = JSON.stringify(participants.map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => [id, seatIndex, name, color, avatar, isOwner, connected]));
   const resetRef = useRef<(() => void) | null>(null);
   const captureRef = useRef<(() => void) | null>(null);
+  const zoomRef = useRef<((direction: -1 | 1) => void) | null>(null);
   const interactionActionsRef = useRef<Map<string, (active: boolean) => string>>(new Map());
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
   journeyStartedAtRef.current = journeyStartedAt;
@@ -57,6 +62,28 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   environmentRef.current = environment;
   const restStopOpenRef = useRef(restStopOpen);
   restStopOpenRef.current = restStopOpen;
+
+  useEffect(() => {
+    if (!("indexedDB" in window)) return;
+    const request = window.indexedDB.open("vansantai7-memories", 1);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains("photos")) database.createObjectStore("photos", { keyPath: "id" });
+    };
+    request.onsuccess = () => {
+      const database = request.result;
+      photoDbRef.current = database;
+      const read = database.transaction("photos", "readonly").objectStore("photos").getAll();
+      read.onsuccess = () => {
+        const saved = (read.result as PhotoMemory[]).sort((a, b) => b.createdAt - a.createdAt);
+        setMemories(saved.slice(0, 24));
+      };
+    };
+    return () => {
+      photoDbRef.current?.close();
+      photoDbRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!journeyStartedAt) {
@@ -1024,9 +1051,15 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const resetView = () => {
       view.yaw = homeYaw;
       view.pitch = homePitch;
+      camera.fov = 72;
+      camera.updateProjectionMatrix();
       camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
     };
     resetRef.current = resetView;
+    zoomRef.current = (direction) => {
+      camera.fov = THREE.MathUtils.clamp(camera.fov + direction * 6, 42, 84);
+      camera.updateProjectionMatrix();
+    };
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
       view.dragging = true;
@@ -1074,58 +1107,45 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
     };
     const capturePhoto = () => {
-      // Render to a temporary target only when requested; this avoids preserveDrawingBuffer
-      // overhead during normal play on integrated GPUs.
-      const width = Math.max(1, renderer.domElement.width);
-      const height = Math.max(1, renderer.domElement.height);
-      const target = new THREE.WebGLRenderTarget(width, height, {
-        format: THREE.RGBAFormat,
-        type: THREE.UnsignedByteType,
-        depthBuffer: true,
-        stencilBuffer: false,
-      });
-      const previousTarget = renderer.getRenderTarget();
-      const pixels = new Uint8Array(width * height * 4);
+      // Capture only on demand. Rendering to the default framebuffer and encoding
+      // synchronously keeps the download inside the user's click activation, while
+      // avoiding preserveDrawingBuffer overhead during normal gameplay.
       try {
-        renderer.setRenderTarget(target);
+        renderer.setRenderTarget(null);
         renderer.render(scene, camera);
-        renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
-      } finally {
-        renderer.setRenderTarget(previousTarget);
-        target.dispose();
-      }
-      const flipped = new Uint8ClampedArray(pixels.length);
-      const rowLength = width * 4;
-      for (let y = 0; y < height; y++) {
-        const sourceStart = (height - 1 - y) * rowLength;
-        flipped.set(pixels.subarray(sourceStart, sourceStart + rowLength), y * rowLength);
-      }
-      const output = document.createElement("canvas");
-      output.width = width;
-      output.height = height;
-      const context = output.getContext("2d");
-      if (!context) {
-        setInteractionNotice("Unable to create the photo. Please try again.");
-        return;
-      }
-      context.putImageData(new ImageData(flipped, width, height), 0, 0);
-      output.toBlob((blob) => {
-        if (!blob) {
-          setInteractionNotice("Photo capture failed. Please try again.");
-          return;
+        const dataUrl = renderer.domElement.toDataURL("image/png");
+        const memory: PhotoMemory = { id: crypto.randomUUID(), dataUrl, createdAt: Date.now() };
+        setMemories(current => [memory, ...current].slice(0, 24));
+        const database = photoDbRef.current;
+        if (database) {
+          const transaction = database.transaction("photos", "readwrite");
+          transaction.objectStore("photos").put(memory);
+          transaction.oncomplete = () => {
+            const read = database.transaction("photos", "readonly").objectStore("photos").getAll();
+            read.onsuccess = () => {
+              const all = (read.result as PhotoMemory[]).sort((a, b) => b.createdAt - a.createdAt);
+              const stale = all.slice(24);
+              if (stale.length) {
+                const cleanup = database.transaction("photos", "readwrite").objectStore("photos");
+                stale.forEach(photo => cleanup.delete(photo.id));
+              }
+            };
+          };
         }
-        const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.href = url;
+        link.href = dataUrl;
         link.download = `vansantai7-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+        link.style.display = "none";
         document.body.appendChild(link);
         link.click();
         link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
         setInteractionNotice("Photo saved to your device.");
-        if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
-        interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
-      }, "image/png");
+      } catch (error) {
+        console.error("VanSantai7 photo capture failed", error);
+        setInteractionNotice("Photo capture failed. Please try again.");
+      }
+      if (interactionTimerRef.current !== null) window.clearTimeout(interactionTimerRef.current);
+      interactionTimerRef.current = window.setTimeout(() => setInteractionNotice(""), 2400);
     };
     captureRef.current = capturePhoto;
     setPhotoReady(true);
@@ -1345,6 +1365,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       interactionTimerRef.current = null;
       resetRef.current = null;
       captureRef.current = null;
+      zoomRef.current = null;
       setPhotoReady(false);
       interactionActionsRef.current.clear();
       const geometries = new Set<THREE.BufferGeometry>();
@@ -1389,6 +1410,14 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           <span>{count}/{capacity} TRAVELERS</span>
         </div>
         <div className="van3d-look-hint">{looking ? "LOOKING AROUND" : "DRAG TO LOOK · RIGHT-CLICK OBJECTS"}</div>
+        <button className="van3d-memories-button" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => setMemoriesOpen(open => !open)} aria-expanded={memoriesOpen}>
+          ▤ MEMORIES <span>{memories.length}</span>
+        </button>
+        {memoriesOpen && <aside className="van3d-memories-panel" aria-label="Saved trip memories">
+          <div className="van3d-memories-heading"><strong>Trip memories</strong><button type="button" onClick={() => setMemoriesOpen(false)} aria-label="Close memories">×</button></div>
+          {memories.length ? <div className="van3d-memories-grid">{memories.map(photo => <a key={photo.id} href={photo.dataUrl} download={`vansantai7-memory-${new Date(photo.createdAt).toISOString().replace(/[:.]/g, "-")}.png`} title={new Date(photo.createdAt).toLocaleString()}><img src={photo.dataUrl} alt="Saved VanSantai7 trip memory"/><time>{new Date(photo.createdAt).toLocaleDateString()}</time></a>)}</div> : <p>No photos yet. Capture a moment to start your album.</p>}
+          <small>Saved privately in this browser · up to 24 photos</small>
+        </aside>}
         <button
           className="van3d-photo-button"
           type="button"
@@ -1400,7 +1429,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           <span aria-hidden="true">▣</span> TAKE PHOTO
         </button>
         {interactionNotice && <div className="van3d-interaction-notice" role="status">{interactionNotice}</div>}
-        <button className="van3d-reset" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => resetRef.current?.()} aria-label="Reset first-person view">↺</button>
+        <div className="van3d-camera-controls" aria-label="Camera zoom controls">
+          <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => zoomRef.current?.(-1)} aria-label="Zoom in" disabled={!photoReady}>+</button>
+          <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => zoomRef.current?.(1)} aria-label="Zoom out" disabled={!photoReady}>−</button>
+          <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => resetRef.current?.()} aria-label="Reset first-person view">↺</button>
+        </div>
       </div>
       <div className="van3d-caption">
         <span>✦ A LITTLE SPACE TO BE TOGETHER</span>

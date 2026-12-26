@@ -30,10 +30,21 @@ test("3D avatar preview and first-person cabin render with WebGL", async ({ page
   await expect(sceneCanvas).toBeVisible();
   await expect(page.locator(".van3d-fallback")).toHaveCount(0);
 
-  // Photo Mode renders into a temporary target and downloads a PNG without
-  // enabling preserveDrawingBuffer during normal gameplay.
+  // Photo controls remain available after the renderer has initialized.
+  const zoomIn = page.getByRole("button", { name: "Zoom in" });
+  const zoomOut = page.getByRole("button", { name: "Zoom out" });
+  await expect(zoomIn).toBeEnabled();
+  await expect(zoomOut).toBeEnabled();
+  await zoomIn.click();
+  await zoomOut.click();
+
+  // Capture synchronously on user activation and verify the browser download.
+  const photoButton = page.getByRole("button", { name: "Take a photo of the current van view" });
+  await expect(photoButton).toBeEnabled();
   const photoDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Take a photo of the current van view" }).click();
+  await photoButton.click();
   const download = await photoDownload;
   expect(download.suggestedFilename()).toMatch(/^vansantai7-.*\.png$/);
+  await page.getByRole("button", { name: /MEMORIES/ }).click();
+  await expect(page.locator(".van3d-memories-grid img")).toHaveCount(1);
 });
