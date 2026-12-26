@@ -42,6 +42,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
   const participantKey = JSON.stringify(participants.map(({ id, seatIndex, name, color, avatar, isOwner, connected }) => [id, seatIndex, name, color, avatar, isOwner, connected]));
   const resetRef = useRef<(() => void) | null>(null);
   const captureRef = useRef<(() => void) | null>(null);
+  const zoomRef = useRef<((direction: -1 | 1) => void) | null>(null);
   const interactionActionsRef = useRef<Map<string, (active: boolean) => string>>(new Map());
   const journeyStartedAtRef = useRef<number | null>(journeyStartedAt);
   journeyStartedAtRef.current = journeyStartedAt;
@@ -1024,9 +1025,15 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const resetView = () => {
       view.yaw = homeYaw;
       view.pitch = homePitch;
+      camera.fov = 72;
+      camera.updateProjectionMatrix();
       camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
     };
     resetRef.current = resetView;
+    zoomRef.current = (direction) => {
+      camera.fov = THREE.MathUtils.clamp(camera.fov + direction * 6, 42, 84);
+      camera.updateProjectionMatrix();
+    };
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
       view.dragging = true;
@@ -1314,6 +1321,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       interactionTimerRef.current = null;
       resetRef.current = null;
       captureRef.current = null;
+      zoomRef.current = null;
       setPhotoReady(false);
       interactionActionsRef.current.clear();
       const geometries = new Set<THREE.BufferGeometry>();
@@ -1369,7 +1377,11 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           <span aria-hidden="true">▣</span> TAKE PHOTO
         </button>
         {interactionNotice && <div className="van3d-interaction-notice" role="status">{interactionNotice}</div>}
-        <button className="van3d-reset" type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => resetRef.current?.()} aria-label="Reset first-person view">↺</button>
+        <div className="van3d-camera-controls" aria-label="Camera zoom controls">
+          <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => zoomRef.current?.(-1)} aria-label="Zoom in" disabled={!photoReady}>+</button>
+          <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => zoomRef.current?.(1)} aria-label="Zoom out" disabled={!photoReady}>−</button>
+          <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => resetRef.current?.()} aria-label="Reset first-person view">↺</button>
+        </div>
       </div>
       <div className="van3d-caption">
         <span>✦ A LITTLE SPACE TO BE TOGETHER</span>

@@ -176,3 +176,32 @@
 @media (max-width: 700px) {
   .van3d-photo-button { top: auto; right: 12px; bottom: 52px; padding: 8px 10px; font-size: 8px; }
 }
+
+.van3d-camera-controls {
+  position: absolute;
+  z-index: 20;
+  right: 18px;
+  bottom: 105px;
+  display: flex;
+  gap: 6px;
+}
+.van3d-camera-controls button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e9ddc477;
+  border-radius: 50%;
+  background: #17231fdc;
+  color: #f5e9d3;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px #070e0c55;
+  backdrop-filter: blur(10px);
+}
+.van3d-camera-controls button:hover:not(:disabled) { background: #52664f; }
+.van3d-camera-controls button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 700px) {
+  .van3d-camera-controls { right: 12px; bottom: 100px; }
+  .van3d-camera-controls button { width: 34px; height: 34px; }
+}
