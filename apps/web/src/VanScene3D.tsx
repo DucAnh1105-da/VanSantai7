@@ -270,7 +270,6 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         tea.rotation.x = -Math.PI / 2;
         tea.position.y = 0.088;
         cupGroup.add(tea);
-        interactableTargets.push(cupGroup);
         interactionStates.set(id, false);
         interactionActions.set(id, () => {
           const sipped = !interactionStates.get(id);
@@ -304,7 +303,6 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const lockerBody = material("#72583f", 0.9);
     const lockerDoor = material("#a7835d", 0.78);
     const lockerHardware = material("#c6a879", 0.48, 0.32);
-    const interactableTargets: THREE.Object3D[] = [];
     const interactionActions = new Map<string, () => string>();
     const interactionStates = new Map<string, boolean>();
     for (const side of [-1, 1]) {
@@ -319,7 +317,6 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         cabin.add(door);
         addBox(door, 0.035, 0.32, 1.29, lockerDoor, 0, 0, 0, false);
         addBox(door, 0.045, 0.045, 0.2, lockerHardware, -side * 0.035, -0.07, 0, false);
-        interactableTargets.push(door);
         interactionStates.set(id, false);
         interactionActions.set(id, () => {
           const opened = !interactionStates.get(id);
@@ -343,7 +340,6 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         addBox(curtain, 0.045, 1.22, 0.3, curtainFabric, 0, 0, 0, false);
         addBox(curtain, 0.052, 0.9, 0.035, curtainFold, -side * 0.035, 0.04, -0.09, false);
         addBox(curtain, 0.07, 0.075, 0.34, lockerHardware, -side * 0.045, -0.3, 0, false);
-        interactableTargets.push(curtain);
         interactionStates.set(id, false);
         interactionActions.set(id, () => {
           const opened = !interactionStates.get(id);
@@ -1008,7 +1004,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
       interactionPointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
       interactionPointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
       interactionRaycaster.setFromCamera(interactionPointer, camera);
-      const hit = interactionRaycaster.intersectObjects(interactableTargets, true)[0];
+      // Raycast the visible scene so solid cabin objects correctly occlude targets behind them.
+      const hit = interactionRaycaster.intersectObjects(scene.children, true)[0];
       if (!hit) return;
       let target: THREE.Object3D | null = hit.object;
       while (target && !target.userData.interactionId) target = target.parent;
