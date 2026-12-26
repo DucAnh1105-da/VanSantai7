@@ -246,6 +246,8 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     makeBench(2.12, "right");
 
     // Small lived-in details make the cabin feel shared rather than like an empty showroom.
+    const interactionActions = new Map<string, () => string>();
+    const interactionStates = new Map<string, boolean>();
     const pillowMat = material("#879078");
     const pillowTrim = material("#c5a77e");
     for (const side of [-1, 1]) {
@@ -303,8 +305,6 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const lockerBody = material("#72583f", 0.9);
     const lockerDoor = material("#a7835d", 0.78);
     const lockerHardware = material("#c6a879", 0.48, 0.32);
-    const interactionActions = new Map<string, () => string>();
-    const interactionStates = new Map<string, boolean>();
     for (const side of [-1, 1]) {
       for (const z of [-2.62, 2.62]) {
         addBox(cabin, 0.48, 0.42, 1.42, lockerBody, side * 2.54, 2.34, z, false);
