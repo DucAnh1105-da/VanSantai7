@@ -243,6 +243,78 @@ test("cabin object interactions are validated, synchronized, and restored for la
   assert.equal(invalidValue.ok, false);
 });
 
+test("shared ambience and host-only environment settings are validated and broadcast", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Experience host" });
+  const code = created.room!.code;
+  const joined = await ack(guest, "room:join", { code, name: "Passenger" });
+  assert.equal(joined.ok, true);
+  assert.deepEqual(joined.room?.ambience, { lights: true, windowShades: false, ventilation: "low", radio: "ambient" });
+
+  const hostUpdate = new Promise<{ ambience: { lights: boolean }; environment: { weather: string } }>(resolve => guest.once("experience:state", resolve));
+  const updated = await ack(guest, "experience:update", { ambience: { lights: false, ventilation: "high" } });
+  assert.equal(updated.ok, true);
+  const state = await hostUpdate;
+  assert.equal(state.ambience.lights, false);
+
+  const denied = await ack(guest, "experience:update", { environment: { weather: "fog" } });
+  assert.equal(denied.ok, false);
+  const invalid = await ack(host, "experience:update", { environment: { weather: "storm" } } as unknown as object);
+  assert.equal(invalid.ok, false);
+  const allowed = await ack(host, "experience:update", { environment: { weather: "rain", timeOfDay: "dusk" }, restStopOpen: true });
+  assert.equal(allowed.ok, true);
+  assert.equal(allowed.room?.environment.weather, "rain");
+  assert.equal(allowed.room?.restStopOpen, true);
+});
+
+test("rest-stop activities require an open stop and are shared with the room", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Rest host" });
+  const code = created.room!.code;
+  await ack(guest, "room:join", { code, name: "Rest guest" });
+  assert.equal((await ack(guest, "rest-stop:activity", { activity: "campfire" })).ok, false);
+  await ack(host, "experience:update", { restStopOpen: true });
+  const notice = new Promise<{ participantId: string; activity: string }>(resolve => host.once("rest-stop:activity", resolve));
+  const shared = await ack(guest, "rest-stop:activity", { activity: "postcard" });
+  assert.equal(shared.ok, true);
+  const event = await notice;
+  assert.equal(event.participantId, guest.id);
+  assert.equal(event.activity, "postcard");
+});
+
+test("road-trip trivia is server-authoritative and scores correct answers once", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Trivia host" });
+  await ack(guest, "room:join", { code: created.room!.code, name: "Trivia guest" });
+  assert.equal((await ack(guest, "game:start", {})).ok, false);
+  const started = await ack(host, "game:start", {});
+  assert.equal(started.ok, true);
+  assert.ok(started.miniGame?.question);
+  const answerIndex = started.miniGame!.questionIndex === 0 ? 1 : 0;
+  const answered = await ack(guest, "game:answer", { choice: answerIndex });
+  assert.equal(answered.ok, true);
+  const duplicate = await ack(guest, "game:answer", { choice: answerIndex });
+  assert.equal(duplicate.ok, false);
+  const invalid = await ack(host, "game:answer", { choice: 9 });
+  assert.equal(invalid.ok, false);
+});
+
+test("social gestures accept only the supported emote set", async () => {
+  const host = await connectClient();
+  const guest = await connectClient();
+  const created = await ack(host, "room:create", { name: "Emote host" });
+  await ack(guest, "room:join", { code: created.room!.code, name: "Emote guest" });
+  const eventPromise = new Promise<{ participantId: string; gesture: string }>(resolve => host.once("avatar:gesture", resolve));
+  assert.equal((await ack(guest, "avatar:gesture", { gesture: "cheer" })).ok, true);
+  const event = await eventPromise;
+  assert.equal(event.gesture, "cheer");
+  assert.equal(event.participantId, guest.id);
+  assert.equal((await ack(guest, "avatar:gesture", { gesture: "teleport" })).ok, false);
+});
+
 test("chat rate limit rejects bursts without dropping room membership", async () => {
   const owner = await connectClient();
   const created = await ack(owner, "room:create", { name: "Rate test" });
