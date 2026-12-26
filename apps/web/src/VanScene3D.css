@@ -147,3 +147,31 @@
 }
 
 .van3d-live.resting i { background: #e5bd85; box-shadow: 0 0 9px #e5bd85; }
+
+.van3d-photo-button {
+  position: absolute;
+  z-index: 4;
+  top: 54px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border: 1px solid #e9ddc477;
+  border-radius: 999px;
+  background: #17231fdc;
+  color: #f5e9d3;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.25px;
+  cursor: pointer;
+  box-shadow: 0 8px 24px #070e0c55;
+  backdrop-filter: blur(10px);
+}
+.van3d-photo-button span { font-size: 15px; line-height: 1; }
+.van3d-photo-button:hover:not(:disabled) { background: #52664f; }
+.van3d-photo-button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 700px) {
+  .van3d-photo-button { top: 43px; right: 12px; padding: 8px 10px; font-size: 8px; }
+}
