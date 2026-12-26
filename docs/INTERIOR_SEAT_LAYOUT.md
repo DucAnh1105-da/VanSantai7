@@ -21,7 +21,7 @@ Each of the six row seats is assembled from low-poly box meshes:
 - A narrow upholstery piping detail.
 - Aisle-side armrest with two support brackets.
 
-The front passenger seat remains a separate forward-facing seat. Shared cabin materials are reused. No new textures, packages, dynamic lights, or animation loops are introduced.
+The front passenger seat remains a separate forward-facing seat and now has a padded headrest, lumbar pad, cushion piping, and armrest caps. Shared cabin materials are reused. No new textures, packages, dynamic lights, or animation loops are introduced.
 
 ## Orientation
 
