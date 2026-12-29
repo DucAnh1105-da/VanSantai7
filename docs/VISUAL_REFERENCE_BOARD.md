@@ -38,3 +38,7 @@ The visual target combines three references rather than copying any single game'
 - Coastal low-poly road: https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1316440/page_bg_raw.jpg?t=1712897256
 
 Images are linked as research references, not redistributed as project assets. Check each source's license before downloading or embedding any third-party asset.
+
+## Material fidelity update
+
+The renderer now uses deterministic procedural surface maps for wood grain, woven upholstery, leather grain and brushed metal. These are shared across material families and provide subtle color/bump variation without remote assets. Glass uses a restrained physical-material response and the renderer scales shadow resolution and pixel ratio by device capability. The art direction remains stylized-realistic rather than photorealistic: preserve the muted forest palette, warm cabin practicals and readable silhouettes while ensuring each surface has a distinct roughness and reflectance response.

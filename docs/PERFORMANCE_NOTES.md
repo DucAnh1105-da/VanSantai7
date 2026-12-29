@@ -4,7 +4,8 @@
 
 The first-person scene is designed to remain usable on integrated graphics without changing the visual direction or removing the roadside environment.
 
-- Device pixel ratio is capped at 1.2 to limit fragment workload on high-density displays.
+- Device pixel ratio is capped at 1.0 on low-power devices and 1.35 on stronger devices to balance clarity and fragment workload.
+- Shadow-map resolution scales from 512² on low-power devices to 1024² on stronger devices.
 - The directional shadow map is 512 × 512 and is rendered once for the mostly static cabin/world.
 - Repeated box dimensions reuse immutable `BoxGeometry` instances, reducing duplicate geometry buffers.
 - Static decorative ceiling fixtures, roadside lanterns and rest-stop campfire use emissive/basic materials instead of additional point lights.
@@ -30,5 +31,6 @@ A hardware acceptance pass is still required on representative desktop and mobil
 - No TypeScript, integration, build or browser E2E regressions.
 - Camera drag and keyboard look remain responsive.
 - All seven seat positions remain available and unobstructed.
-- No new external assets, textures or runtime dependencies.
+- No new external assets, texture downloads or runtime dependencies.
+- PBR surface maps remain legible without visible tiling artifacts at normal first-person viewing distances.
 - Real-device frame-time targets must be measured rather than inferred from the render-loop cap.

@@ -333,7 +333,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     addBox(cabin, 5.45, 1.8, 0.1, glass, 0, 1.75, -4.48, false);
     addBox(cabin, 5.75, 0.16, 0.18, woodLight, 0, 2.72, -4.38);
     addBox(cabin, 5.75, 0.2, 0.2, woodLight, 0, 0.86, -4.34);
-    addBox(cabin, 5.55, 0.48, 0.58, dark, 0, 0.62, -3.96);
+    addBox(cabin, 5.55, 0.48, 0.58, leather, 0, 0.62, -3.96);
     addBox(cabin, 5.62, 0.08, 0.62, woodLight, 0, 0.89, -3.96);
     addBox(cabin, 0.82, 0.035, 0.035, material("#e9b77d", 0.3), 0, 1.02, -3.85, false);
 
@@ -432,7 +432,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         addBox(cabin, 0.025, 0.17, 0.5, pillowTrim, side * 2.48, 1.55, z, false);
       }
       for (const z of [-0.95, 0.95]) {
-        const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.055, 12), darkWood);
+        const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.055, 12), brushedMetal);
         holder.position.set(side * 2.56, 0.79, z);
         cabin.add(holder);
         const id = `cup-${side}-${z}`;
@@ -750,7 +750,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
 
     // Sparse amber roadside lanterns provide depth without adding expensive dynamic lights.
     const lanternGroups: THREE.Group[] = [];
-    const lanternMetal = material("#403d32", 0.68, 0.18);
+    const lanternMetal = brushedMetal;
     const lanternGlass = new THREE.MeshStandardMaterial({
       color: "#f5d6a0", emissive: "#d88c45", emissiveIntensity: 1.35, roughness: 0.42,
     });
