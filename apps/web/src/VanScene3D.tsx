@@ -145,7 +145,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     // Keep the first-person scene comfortable on integrated GPUs: cap internal resolution
     // and use a smaller single-light shadow map instead of spending bandwidth on 1.35x pixels.
     const lowPowerDevice = (navigator.hardwareConcurrency || 4) <= 4 || ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 8;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1 : 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1 : 1.35));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
@@ -157,16 +157,99 @@ export default function VanScene3D({ participants, capacity, count, currentParti
 
     const material = (color: string, roughness = 0.82, metalness = 0) =>
       new THREE.MeshStandardMaterial({ color, roughness, metalness });
-    const wood = material("#8d6d4d");
-    const woodLight = material("#bd9b70");
-    const darkWood = material("#4c3c2e");
-    const sage = material("#465c4b");
-    const sageLight = material("#687b62");
+
+    // Small deterministic procedural surface maps add tactile detail without network assets.
+    // Maps are shared by material families to keep texture memory predictable on integrated GPUs.
+    const makeSurfaceMap = (kind: "wood" | "fabric" | "leather" | "metal", seed: number) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      const base = kind === "wood" ? "#8b6949" : kind === "fabric" ? "#687861" : kind === "leather" ? "#594333" : "#92958f";
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 256, 256);
+      let state = seed >>> 0;
+      const random = () => {
+        state = (state * 1664525 + 1013904223) >>> 0;
+        return state / 4294967296;
+      };
+      if (kind === "wood") {
+        for (let i = 0; i < 190; i += 1) {
+          const y = random() * 256;
+          ctx.strokeStyle = i % 5 === 0 ? "rgba(42,27,17,0.22)" : "rgba(235,198,145,0.10)";
+          ctx.lineWidth = 0.35 + random() * 1.4;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.bezierCurveTo(70, y + (random() - 0.5) * 13, 180, y + (random() - 0.5) * 13, 256, y + (random() - 0.5) * 8);
+          ctx.stroke();
+        }
+      } else if (kind === "fabric") {
+        for (let i = 0; i < 256; i += 3) {
+          ctx.strokeStyle = "rgba(235,229,207,0.10)";
+          ctx.lineWidth = 0.7;
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+          ctx.strokeStyle = "rgba(24,36,29,0.13)";
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+        }
+      } else if (kind === "leather") {
+        for (let i = 0; i < 520; i += 1) {
+          ctx.fillStyle = random() > 0.5 ? "rgba(235,205,170,0.08)" : "rgba(20,12,8,0.10)";
+          ctx.beginPath(); ctx.arc(random() * 256, random() * 256, 0.35 + random() * 1.1, 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        for (let i = 0; i < 90; i += 1) {
+          const y = random() * 256;
+          ctx.strokeStyle = "rgba(255,255,255,0.10)";
+          ctx.lineWidth = 0.5 + random() * 1.2;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y + (random() - 0.5) * 3); ctx.stroke();
+        }
+      }
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      return texture;
+    };
+    const woodMap = makeSurfaceMap("wood", 17);
+    const fabricMap = makeSurfaceMap("fabric", 29);
+    const leatherMap = makeSurfaceMap("leather", 41);
+    const metalMap = makeSurfaceMap("metal", 53);
+    const wood = material("#b18a61", 0.78);
+    wood.map = woodMap;
+    wood.bumpMap = woodMap;
+    wood.bumpScale = 0.035;
+    const woodLight = material("#d0ad7e", 0.66);
+    woodLight.map = woodMap;
+    woodLight.bumpMap = woodMap;
+    woodLight.bumpScale = 0.018;
+    const darkWood = material("#594333", 0.84);
+    darkWood.map = woodMap;
+    darkWood.bumpMap = woodMap;
+    darkWood.bumpScale = 0.025;
+    const sage = material("#71846a", 0.96);
+    sage.map = fabricMap;
+    sage.bumpMap = fabricMap;
+    sage.bumpScale = 0.025;
+    const sageLight = material("#87977b", 0.94);
+    sageLight.map = fabricMap;
+    sageLight.bumpMap = fabricMap;
+    sageLight.bumpScale = 0.018;
+    const brushedMetal = material("#9a9d96", 0.34, 0.78);
+    brushedMetal.map = metalMap;
+    brushedMetal.bumpMap = metalMap;
+    brushedMetal.bumpScale = 0.012;
+    const leather = material("#624b38", 0.58);
+    leather.map = leatherMap;
+    leather.bumpMap = leatherMap;
+    leather.bumpScale = 0.012;
     const glass = new THREE.MeshPhysicalMaterial({
-      color: "#78918b", roughness: 0.24, metalness: 0.04, transparent: true, opacity: 0.16,
+      color: "#a9c2bd", roughness: 0.12, metalness: 0.02, transparent: true, opacity: 0.19,
+      transmission: 0.08, thickness: 0.08, clearcoat: 0.65, clearcoatRoughness: 0.12,
       side: THREE.DoubleSide, depthWrite: false,
     });
-    const dark = material("#202d29");
+    const dark = material("#202d29", 0.72);
     // Reuse immutable box geometry for repeated cabin parts (drawers, trim, ribs and panels).
     // This reduces duplicate GPU buffers without merging meshes or changing their materials.
     const boxGeometryCache = new Map<string, THREE.BoxGeometry>();
@@ -201,7 +284,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     const moon = new THREE.DirectionalLight("#bfd3d0", 1.45);
     moon.position.set(-7, 10, -9);
     moon.castShadow = true;
-    moon.shadow.mapSize.set(512, 512);
+    moon.shadow.mapSize.set(lowPowerDevice ? 512 : 1024, lowPowerDevice ? 512 : 1024);
     moon.shadow.camera.near = 1;
     moon.shadow.camera.far = 28;
     moon.shadow.camera.left = -8;
@@ -250,7 +333,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
     addBox(cabin, 5.45, 1.8, 0.1, glass, 0, 1.75, -4.48, false);
     addBox(cabin, 5.75, 0.16, 0.18, woodLight, 0, 2.72, -4.38);
     addBox(cabin, 5.75, 0.2, 0.2, woodLight, 0, 0.86, -4.34);
-    addBox(cabin, 5.55, 0.48, 0.58, dark, 0, 0.62, -3.96);
+    addBox(cabin, 5.55, 0.48, 0.58, leather, 0, 0.62, -3.96);
     addBox(cabin, 5.62, 0.08, 0.62, woodLight, 0, 0.89, -3.96);
     addBox(cabin, 0.82, 0.035, 0.035, material("#e9b77d", 0.3), 0, 1.02, -3.85, false);
 
@@ -349,7 +432,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
         addBox(cabin, 0.025, 0.17, 0.5, pillowTrim, side * 2.48, 1.55, z, false);
       }
       for (const z of [-0.95, 0.95]) {
-        const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.055, 12), darkWood);
+        const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.055, 12), brushedMetal);
         holder.position.set(side * 2.56, 0.79, z);
         cabin.add(holder);
         const id = `cup-${side}-${z}`;
@@ -667,7 +750,7 @@ export default function VanScene3D({ participants, capacity, count, currentParti
 
     // Sparse amber roadside lanterns provide depth without adding expensive dynamic lights.
     const lanternGroups: THREE.Group[] = [];
-    const lanternMetal = material("#403d32", 0.68, 0.18);
+    const lanternMetal = brushedMetal;
     const lanternGlass = new THREE.MeshStandardMaterial({
       color: "#f5d6a0", emissive: "#d88c45", emissiveIntensity: 1.35, roughness: 0.42,
     });
@@ -1475,7 +1558,9 @@ export default function VanScene3D({ participants, capacity, count, currentParti
           const list = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
           list.forEach((mat) => {
             materials.add(mat);
-            if ("map" in mat && mat.map instanceof THREE.Texture) textures.add(mat.map);
+            Object.values(mat).forEach((value) => {
+              if (value instanceof THREE.Texture) textures.add(value);
+            });
           });
         }
       });
